@@ -128,11 +128,11 @@ table — same rule as renaming one.
 | `portfolio-snapshot`          | Portfolio snapshot built                                                       | `holdings`, `classes`, `missingQuotes`, `staleQuotes`, `durationMs`       |
 | `portfolio-orphan-holding`    | Holding with no asset class assignment (data bug)                              | `subjectType`, `subjectId`                                                |
 | `portfolio-export`            | Portfolio export generated                                                     | `format`, `rows`, `durationMs`                                            |
-| `contribution-suggest`        | Contribution suggestion computed, or refused because class targets are not set | `classesFunded`, `assetsFunded`, `warnings`, `result`                     |
+| `contribution-suggest`        | Contribution suggestion computed, or refused because class targets are not set or every targeted class has an unknown value | `classesFunded`, `assetsFunded`, `warnings`, `classesUnknown`, `result` |
 | `spending-categories-write`   | Spending category created, renamed, flexibility changed or removed             | `categoryId`, `action`, `recategorized`                                   |
 | `spending-rules-write`        | Categorization rule written, or recategorization skipped (no driver, debug)    | `ruleId`, `matchType`, `action`, `recategorized`                          |
 | `transactions-ingest`         | Batch of transactions ingested from any source (Pluggy, file, example data)    | `source`, `accountId`, `inserted`, `updated`, `unchanged`, `duplicates`, `superseded`, `rejected`, `durationMs` |
-| `transactions-recategorize`   | Transaction recategorized by the user, with or without a "always to" rule      | `transactionId`, `ruleCreated`, `recategorized`                           |
+| `transactions-recategorize`   | Transaction, or a group of uncategorized transactions, recategorized by the user, with or without a "always to" rule | `transactionId`, `scope`, `ruleCreated`, `recategorized` |
 | `transactions-port`           | Recategorization port ran after a rule or category change                      | `scope`, `affected`                                                       |
 | `bank-connections-credentials` | Pluggy credentials saved, rotated, tested, removed or rejected (never the secret) | `action`, `status`                                                     |
 | `bank-connections-item`       | Pluggy item checked when a bank is connected                                   | `connectionId`, `outcome`, `providerStatus`                               |
@@ -152,6 +152,24 @@ table — same rule as renaming one.
 | `concentration` | Concentration computed (debug) | `groups`, `unmapped` |
 | `members-authz` | Member denied by role on a route | `route`, `required`, `role` |
 | `route-role-missing` | Write route declared without a required role (error) | `route` |
+| `positions-manual-price` | Price informed by the person saved or removed for a position without a quote | `market`, `ageDays`, `converted`, `found` |
+| `portfolio-holdings-changed` | A holdings change could not be published to rebuild the portfolio history (warn) | `source` |
+| `portfolio-history-rebuild` | Past months rebuilt from the operations: queued, started, finished, asset that does not close (warn), exhausted (error) | `months`, `skippedLive`, `assets`, `titles`, `estimated`, `missing`, `notClosing`, `durationMs`, `followUp`, `assetId` |
+| `market-data-price-history` | Historical closing prices read for the rebuild, or the source failed (warn) | `group`, `assets`, `dates`, `closes` |
+| `portfolio-evolution` | Net worth evolution series read | `status`, `points`, `months`, `flows`, `rebuildRequested`, `durationMs` |
+| `tax-report-build` | Yearly tax report built (positions on 31/12 and income received) | `year`, `partial`, `holders`, `assets`, `verified`, `incompleteHistory`, `noHistory`, `operations`, `incomePayers`, `durationMs` |
+| `self-sustain` | How much of the spending the investments cover: computed and projected (debug), monthly contribution saved | `state`, `missingQuotes`, `months`, `incomeState`, `incomeMonths`, `source`, `cleared` |
+| `llm-claude-code` | Local Claude Code driver generation finished or failed (warn) | `task`, `modelId`, `latencyMs`, `turns`, `toolCalls`, `notionalCostUsd`, `durationMs` |
+| `llm-gateway-transcription` | Audio transcription call through the AI gateway failed (warn) or was abandoned (error) | `task`, `modelId`, `attempt`, `maxAttempts`, `retryable`, `status`, `reason`, `attempts` |
+| `llm-pricing` | Model without a price in the price table (error), or transcription model without a price per second (warn, transcription unavailable) | `modelId` |
+| `notices` | Notice enqueued or failed, unsubscribed, group turned on or off, paused and resumed, channel chosen | `type`, `noticeId`, `userId`, `group`, `enabled`, `pausedUntil`, `channel` |
+| `notices-center` | Notice center: notice raised, daily delivery settled, delivered, deferred, held by pause, abandoned (error), WhatsApp fallback to e-mail, WhatsApp button tapped | `type`, `raised`, `skipped`, `userId`, `expired`, `listOnly`, `tomorrow`, `sending`, `messageId`, `channel`, `lines`, `date`, `reason`, `held`, `action`, `group` |
+| `notices-summary` | Single weekly summary: scheduled (debug), ran, skipped, abandoned (error), one module source failed (warn), backfill finished | `date`, `resetEmpty`, `sent`, `notices_only`, `empty`, `emptyWeeks`, `next`, `reason`, `module`, `order`, `companies`, `scheduled` |
+| `study-suggestions` | Study material suggested for the account situation, or one source skipped (warn) | `triggers`, `suggested`, `durationMs`, `source`, `errorName` |
+| `transactions-remove` | Transaction deleted by hand by the user | `transactionId` |
+| `bank-connections-webhook` | Pluggy webhook handled (warn when rejected or from another client) | `event`, `outcome` |
+| `onboarding-wizard` | Onboarding started, step settled, finished or dismissed; script conversation action and file; evolution preview; summary area or pending fact failed (warn); pending resolved by hand | `step`, `outcome`, `action`, `from`, `to`, `format`, `read`, `status`, `operations`, `sent`, `card`, `area`, `fact`, `key` |
+| `whatsapp-chat` | WhatsApp conversation turn routed, audio heard, turn or action failed (warn) | `route`, `latencyMs`, `linkId`, `outcome`, `durationSeconds`, `costMicros`, `code`, `kind` |
 
 `message` is static by rule, so it is a reliable filter — but it travels as the **log line**, not as
 structured metadata, so the filter is the line filter: ``|= `import failed` `` works
