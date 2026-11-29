@@ -50,6 +50,12 @@ machine. The defaults (5432, 7000–7005, 4566, 1025/8025, 3001/4318) and the pr
   want to wait for the next boundary, `npm run tick -- <name>` publishes the tick by hand (e.g. the
   transactions import sweep).
 - **Email**: just send — Mailpit catches everything. There is no path to a real mailbox from local.
+- **Language model**: `LLM_DRIVER=mock` (default) answers canned text. To try the copilot or run the
+  evals with a real model without spending the AI Gateway, set `LLM_DRIVER=claude-code`: the API calls
+  the `claude` CLI installed on the machine (`claude -p`, logged in), with `LLM_CLAUDE_CODE_MODEL`
+  (default `sonnet`). It only boots with `IS_LOCAL=true`, its calls stay outside the usage cap at cost
+  zero, and it takes no image or PDF. Evals: `LLM_DRIVER=claude-code npm run eval -- --task <task>`;
+  the result is not the production model's and never updates the baseline (`evals/README.md`).
 
 ## Safety rails (non-negotiable)
 
