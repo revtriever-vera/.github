@@ -1,6 +1,6 @@
 ---
 name: prototype
-description: Prototype a screen, flow or rule before a decision, when the person asks to see it or a demo would settle the choice better than words.
+description: Prototype a screen, flow or rule before a decision, when the person asks to see it ("quero ver", "como ficaria") or a demo would settle the choice better than words.
 ---
 
 # Prototype

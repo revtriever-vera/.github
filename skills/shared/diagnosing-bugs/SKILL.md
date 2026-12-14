@@ -1,6 +1,6 @@
 ---
 name: diagnosing-bugs
-description: Diagnose a Hotfix, a hard or intermittent bug, or a performance regression before fixing a defect whose cause is not yet shown.
+description: Diagnose a Hotfix, a hard or intermittent bug ("às vezes falha"), or a performance regression before fixing a defect whose cause is not yet shown.
 ---
 
 # Diagnosing Bugs

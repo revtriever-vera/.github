@@ -10,7 +10,7 @@ State the exact scope, stack and styling conventions, the project convention doc
 | --- | --- | --- |
 | Accessibility | Files, components, states or checks | Findings count, including any the cap excluded, or `Clear` |
 
-Include every domain listed under **Use domain skills as the sources of truth**. `Clear` means inspected with no actionable finding; `Not reviewed` must explain why.
+Include every domain listed in step 3 of [SKILL.md](SKILL.md). `Clear` means inspected with no actionable finding; `Not reviewed` must explain why.
 
 ## Findings
 
@@ -20,7 +20,7 @@ One table, ordered by severity, then by reach:
 | --- | --- | --- | --- | --- | --- |
 | HIGH | Accessibility | `src/Dialog.tsx:42` | `<button><XIcon /></button>` | Add `aria-label="Close"` and hide the icon from the accessibility tree | The icon-only control has no accessible name |
 
-- **Severity** comes from **Rank by user impact**.
+- **Severity** comes from **Evidence and severity** in [SKILL.md](SKILL.md).
 - **Domain** is the owning skill without the `better-` prefix.
 - **Location** is `path/to/file:line`, or the exact screen and component when the artifact has no source files.
 - **Before** and **After** show the current implementation and an actionable replacement, each in its own cell.

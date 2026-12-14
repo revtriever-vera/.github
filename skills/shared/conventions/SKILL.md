@@ -36,7 +36,7 @@ Fixed at the platform level so no module decides them again:
 
 ## TypeScript and lint
 
-The repo's `eslint.config.mjs`, `eslint-rules/` and `tsconfig` are the source, and CI is the gate: run lint rather than recalling rules. Comments are off (`local/no-comments` lets only tool directives and JSDoc on a declaration through): code that needs narration is refactored, and context that cannot live in code goes in docs, a skill or the PR body (a `skipConstraint` justification included). What lint cannot say (barrel files, `as` casts, file names, the typedef exemption criterion, flat-config ordering) is in [references/typescript.md](references/typescript.md): read it when editing types at a boundary or the ESLint config.
+The repo's `eslint.config.mjs`, `eslint-rules/` and `tsconfig` are the source, and CI is the gate: run lint rather than recalling rules. Comments are off (`local/no-comments` lets only tool directives and JSDoc on a declaration through): code that needs narration is refactored, and context that cannot live in code goes in docs, a skill or the PR body. What lint cannot say (barrel files, `as` casts, file names, the typedef exemption criterion, flat-config ordering) is in [references/typescript.md](references/typescript.md): read it when editing types at a boundary or the ESLint config.
 
 ## Git and PRs
 

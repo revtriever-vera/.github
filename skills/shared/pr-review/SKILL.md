@@ -24,16 +24,18 @@ In CI, post exactly one comment, even on a clean pass: silence cannot be told ap
 
 ## Choose the range
 
-The argument is the PR number; pass it to every `gh` command, because a CI checkout cannot detect the PR. Start with `gh pr view <number> --json headRefName,baseRefName,headRefOid,title,body,comments`, and check that the checkout (`git log -1 --format=%H`) is `headRefOid`.
+The argument is the PR number; pass it to every `gh` command, because a CI checkout cannot detect the PR. Start with `gh pr view <number> --json headRefName,baseRefName,headRefOid,title,body,comments`, and read the code at `headRefOid` (`gh pr diff <number>`, `git diff <base>...<headRefOid>`): in CI the checkout is the merge commit, whose second parent (`git rev-parse HEAD^2`) is the head.
 
 Earlier reads are the comments by `claude` that name a reviewed commit (`Li o commit \`<sha>\``), whatever their first line.
 
 - **No earlier read:** review the whole PR (`gh pr diff <number>`; read whole files where a hunk lacks context). Group repeated defects by cause, with representative locations.
 - **One earlier read:** this is the second. Review only what changed since the commit it named (`git diff <sha> <head>`), check each open blocking finding against the fixes, and reopen nothing already answered unless the change introduced a new defect. An empty delta does not clear a blocker by itself.
-- **Two or more earlier reads:** the working contract makes a third read a Stop. Post only this line:
+- **Two or more earlier reads:** the working contract makes a third read a Stop. Post only these lines:
 
 ```text
 **Terceira leitura: não li.** Este PR já teve 2 leituras. Mostre a correção no commit ou leve a decisão ao mantenedor.
+
+VEREDITO: DECISÃO DO MANTENEDOR
 ```
 
 When the maintainer asks for another read in a session, that request is the decision: do it, on the delta.
@@ -56,12 +58,12 @@ These block, with the code or the quoted line as proof:
 
 - **What was agreed.** Code that contradicts a closed decision of the PRD or a card; an acceptance criterion with no code and no test (name the card); behavior no card describes; a number (limit, window, rate, retry count) that disagrees with the PRD. A deferral the PR body declares is not a finding, and the PRD itself is the yardstick, not under review.
 - **A bug fix without a test** that fails on the old code.
-- **Money:** an integer in the minor unit, never a float, anywhere from migration to adapter; a division that yields a fraction of a cent has explicit, tested rounding.
-- **Personal data:** nothing personal in a log or anything reaching `mirrorToJob` (name, email, phone, document, account or card number, transaction description or amount tied to a person, free text a user typed). Raw provider bodies live in the database.
+- **Money:** an integer in the minor unit, never a float, and a percentage an integer of basis points (`*Bps`), anywhere from migration to adapter; a division that yields a fraction of a cent has explicit, tested rounding.
+- **Personal data:** nothing personal in a log or in a queue payload (name, email, phone, document, account or card number, transaction description or amount tied to a person, free text a user typed). Raw provider bodies live in the database.
 - **Tenant isolation:** customer data read or written outside the `companyId`-scoped repository.
 - **Secrets:** a secret env var with a `.default()` usable in production; a credential in a log, a response or a column in clear (third-party credentials go through `SecretSealerPort`).
 - **Public repository:** any account id, VPC / subnet / security group / RDS identifier, endpoint, hostname, ARN, personal e-mail or phone, token or key in the diff or the PR text. It goes first in the comment.
-- **Database** (where the repo has one): a migration that is not additive (a new column arrives nullable or with a default; constraints tighten later); an applied migration edited instead of fixed forward; a partial unique index that ignores `deletedAt IS NULL`; a provider name in a column name; a `skipConstraint` outside identity with no justification in the PR body.
+- **Database** (where the repo has one): a migration that is not additive (a new column arrives nullable or with a default; constraints tighten later); an applied migration edited instead of fixed forward; a partial unique index that ignores `deletedAt IS NULL`; a provider name in a column name; a uniqueness or constraint bypass with no justification in the PR body.
 - **Queues:** a publish without a deterministic `jobId` and no reason why; a handler whose redelivery sends, writes to a provider or records twice; a `Queue` or `Worker` created without an `error` listener.
 - **Propagation:** when the diff changes what a shared rule or type answers, Grep its callers; one that keeps the old answer through an optional parameter or a default is a finding (name it and the screen or job it feeds).
 - **Published rules:** behavior that changes what `docs/regras/` says without the document changing, or that contradicts it.

@@ -1,6 +1,6 @@
 ---
 name: planning
-description: Plan after a GO, before the first line of code, or resume work whose plan is missing or no longer matches the code.
+description: Plan after a GO ("pode fazer", "fechado"), before the first line of code, or resume work whose plan is missing or no longer matches the code.
 ---
 
 # Planning

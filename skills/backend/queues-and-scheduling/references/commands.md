@@ -28,7 +28,7 @@ export class SyncDailyCommand extends BaseCommand {
 - Commands register in every environment, so the cron path runs long before production. `npm run tick -- <queue-substring> [type-substring]` (`scripts/tick.ts`, map `TICK_TYPES_BY_QUEUE`) publishes a tick now instead of at the next boundary; it skips cron registration, so check the worker logs and the database afterwards.
 - Per-item deadlines are a delayed job or data (an indexed `nextActionAt`-style column), never one scheduler per item.
 - Ticks are idempotent and cheap: a duplicate tick finds nothing to claim and exits; a missed tick is healed by the next.
-- In-process cron (`@nestjs/schedule`) fires once per instance, so two instances double the work. A command fires once per schedule however many instances run.
+- In-process cron (`@nestjs/schedule`) is not used: it fires once per instance, so two instances double the work. A command fires once per schedule however many instances run.
 
 ## A schedule that does not fire
 

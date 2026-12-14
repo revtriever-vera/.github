@@ -11,7 +11,7 @@ The first question is whether to animate at all, and the answer is often no: add
 
 Owned elsewhere: the reduced-motion requirement, pause controls, drag alternatives → `better-accessibility`; surfaces, icon weight and color, hover gating → `better-ui`; the layouts an animation moves between → `better-layout`.
 
-**In Vera.** `vera-fe` has no motion library: motion is CSS transitions and the few keyframes in `src/index.css`, which already carry a `prefers-reduced-motion: reduce` override. Read [motion-library.md](motion-library.md) only if Motion (`motion/react`) is in use or being added. Vera has no theme switch, so the theme-switch recipe does not apply.
+**In Vera.** `vera-fe` has no motion library: motion is CSS transitions and the few keyframes in `src/index.css` (only `.balloon-in`, `.toast-in` and `.toast-out` carry a `prefers-reduced-motion: reduce` override; transitions use `motion-safe:`/`motion-reduce:` per class). Read [motion-library.md](motion-library.md) only if Motion (`motion/react`) is in use or being added. Vera has no theme switch, so the theme-switch recipe does not apply.
 
 ## Rules
 

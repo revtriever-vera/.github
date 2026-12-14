@@ -31,7 +31,7 @@ Every finding cites `path/to/file:line` and shows the current code. A result tha
 
 Within a severity, rank by reach and by how much one fix buys: a token or shared-component fix outranks the same symptom in one leaf.
 
-**Escalation triggers**, `HIGH` on sight once the owning skill confirms them, exempt from the cap (list every one):
+**Escalation triggers**, `HIGH` on sight once the owning skill confirms them, ranked above every other finding and exempt from the cap (list every one: a cap may shorten a report, never hide a blocker):
 
 - an interactive control with no accessible name;
 - a keyboard-reachable control with no visible focus indicator;
@@ -46,6 +46,8 @@ Within a severity, rank by reach and by how much one fix buys: a token or shared
 - an error that names no way to recover;
 - a semantic color used against its meaning (danger hue on a safe action);
 - a state change carried by motion alone.
+
+If an owning skill is unavailable, mark that domain `Not reviewed`, name it and go on; recreating its rules from memory or claiming holistic coverage hides the gap.
 
 ## Prefer the cheaper fix
 

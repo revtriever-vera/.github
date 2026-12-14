@@ -16,7 +16,7 @@ Open with the scope block:
 
 The coverage table from `better-interface` follows it. A domain with no evidence in the change scope is `Not reviewed: no evidence in the change scope`, which is a coverage statement rather than a gap.
 
-Then the findings, with a `Status` column per **Classify every finding**:
+Then the findings, with a `Status` column per step 5 of [SKILL.md](SKILL.md):
 
 | Severity | Domain | Status | Location | Before | After | Why |
 | --- | --- | --- | --- | --- | --- | --- |

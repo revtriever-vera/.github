@@ -1,6 +1,6 @@
 ---
 name: qa-run
-description: Run a milestone's QA script on the local machine and report the round on the QA issue, when a milestone is finished or the person asks for the QA round.
+description: Run a milestone's QA script on the local machine and report the round on the QA issue, when a milestone is finished or the person asks for the QA round ("rodar QA").
 argument-hint: "[QA issue or milestone]"
 effort: high
 ---
