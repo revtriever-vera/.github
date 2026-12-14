@@ -22,7 +22,7 @@ Then build the frontier: any card whose blockers are merged.
 
 ## Build and close
 
-- Each card is a PR into `milestone/<slug>`, proved by the Done table of the contract.
+- Each card is a PR into `milestone/<slug>`, proved by the Done table in `conventions/references/delivery.md`.
 - When every card has merged: pull `main` into the milestone in each repo, and run the QA round by an agent that built none of it (`qa-run`).
 - For each failure or gap, name what it puts at risk. A release blocker is fixed by a bug PR against the milestone and its cases rerun. A check that only matters when a feature is turned on can wait only while the feature stays off and the off path is proven safe; track it with the next check and with who accepted the risk. A deferred case is not a pass.
 - Open `milestone/<slug>` → `main` per repo, API first, and follow the contract through review, sign-off, merge and `prod-check`. Then close the cards, the PRD, the QA issue and the milestone by hand: a card PR merges into the milestone branch, so no closing keyword fires.

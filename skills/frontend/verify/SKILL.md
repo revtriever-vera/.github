@@ -5,7 +5,7 @@ description: Prove a vera-fe change before its PR with mechanical checks, the ch
 
 # Verify — vera-fe
 
-The contract's Done table says what each PR needs; this is how to produce it here. Check only what the change touched: `npm run ci:local` and the whole suite saturate a machine other sessions share, and the CI of the PR into `main` is the full run. Say in the PR what ran and what did not.
+The Done table (`conventions/references/delivery.md`) says what each PR needs; this is how to produce it here. Check only what the change touched: `npm run ci:local` and the whole suite saturate a machine other sessions share, and the CI of the PR into `main` is the full run. Say in the PR what ran and what did not.
 
 1. **Mechanical checks:** `node .claude/skills/verify/scripts/verify.mjs`. It fails on a route file added, removed or renamed without `src/routeTree.gen.ts`, or an edit to the `.claude/skills/` mirror, and lists what this diff still needs (browser, help catalog, API types).
 2. **Checks on what changed:** `npm run typecheck`, `npx eslint <files>`, `npx prettier --check <files>` and the specs of the change (`npm test -- <file>`). Routes changed: `npx vite build` (or `npm run dev`) regenerates `src/routeTree.gen.ts`; commit it. API contract changed: `npm run api:types` from the matching vera-api branch's `openapi.json`; commit `src/shared/lib/api/schema.d.ts`.
