@@ -26,9 +26,9 @@ A green check can miss a broken flow. Ask which failure could survive the checks
 
 The review is one read of the finished PR (`pr-review`): the one that runs on the PR by itself, or a fresh agent where none ran. It approves with `VEREDITO: APROVADO` or says `Nenhum achado`. A risk PR (what waits for sign-off under the Stops, or the tooling that builds what production runs) is read whole by a fresh agent, with proof, even where the automatic review ran; the two count as one read. PRs that mirror one change across repos go to one reviewer.
 
-Only a blocking finding holds a PR, and `pr-review` says what blocks. Check its proof first: a repro that does not fail, or a fact the code does not show, makes the finding wrong, and that is the answer. Close the others yourself, with the proof in the commit. A note is your call. A new read happens only when a fix changed the design, and covers only what changed. A third read of one PR is a Stop.
+Only a blocking finding holds a PR, and `pr-review` says what blocks. Answer each one in the PR. Check its proof first: a repro that does not fail, or a fact the code does not show, makes the finding wrong, and that is the answer. Close the others yourself, with the proof in the commit. A note is your call. A new read happens only when a fix changed the design, and covers only what changed. A third read of one PR is a Stop.
 
-A clean verdict on an older commit does not approve a new head. When authorized to merge, pass `--match-head-commit <reviewed-sha>` to `gh pr merge`.
+Merge the head you verified: the reviewed commit plus the commits that closed its findings with proof. When authorized to merge, pass `--match-head-commit <that-sha>` to `gh pr merge`, so a push you have not seen cannot ride along.
 
 ## Publication
 
