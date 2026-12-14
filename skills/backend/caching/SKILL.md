@@ -1,60 +1,29 @@
 ---
 name: caching
-description: >
-  Caching rules for vera-api: CachePort, in-memory driver, key naming, TTLs, and what must
-  never be cached. Use this skill whenever adding caching, creating cache keys, or reaching for
-  Redis. Triggers on: "cache", "TTL", "memoize", "Redis", "Upstash", "invalidation", "CachePort".
+description: Caching in vera-api (what may be cached, tenant-scoped keys, TTL, invalidation). Use when adding a cache or reaching for Redis to speed up a read.
 ---
 
 # Caching — vera-api
 
-## The port
-
-All caching goes through `CachePort` (abstract class — see architecture skill). MVP driver:
-**in-memory LRU with TTL**, per instance. No Redis, no ElastiCache.
-
-```typescript
-abstract class CachePort {
-  abstract get<T>(key: string): Promise<T | null>;
-  abstract set<T>(key: string, value: T, ttlSeconds: number): Promise<void>;
-  abstract del(key: string): Promise<void>;
-}
-```
+There is no shared cache port yet. The one cache today is an in-process `Map` with TTL in `core/usage/services/usage-snapshot.service.ts` (paid-usage totals, key `<companyId>:<period>`, 30s, invalidated by the same instance on write). Redis exists for BullMQ, not as a cache. When a second use appears, extract a `CachePort` (abstract class, architecture) with an in-memory driver per instance instead of copying the `Map`.
 
 ## The one law
 
-**Cache is always disposable.** If flushing the cache breaks correctness — duplicated sends, wrong
-tenant data, lost idempotency — the data was in the wrong place. Correctness lives in Postgres:
-idempotency keys, locks (`SKIP LOCKED` / advisory), rate-limit windows, state machines. This is a
-design invariant, not a preference.
+**Cache is disposable.** If flushing it breaks correctness (a duplicated send, another tenant's data, lost idempotency), the data was in the wrong place. Correctness lives in Postgres: idempotency keys, locks (`SKIP LOCKED`, advisory), rate-limit windows, state machines.
 
-## What belongs in cache
+## What belongs in a cache
 
-- Provider API access tokens (their TTL is the cache TTL, minus a safety margin).
-- Read-mostly config resolved per company (company settings, feature toggles) — short TTL (60s),
-  because the in-memory driver has no cross-instance invalidation and 60s of staleness is
-  acceptable for config, never for money.
-- Expensive derived reads where staleness is explicitly OK (dashboard aggregates).
+- Provider access tokens (their TTL minus a safety margin).
+- Read-mostly config resolved per company, with a short TTL (about 60s): an in-memory cache has no cross-instance invalidation, and a minute of staleness is acceptable for config, never for money.
+- Expensive derived reads where staleness is explicitly acceptable (dashboard aggregates, a soft usage cap).
 
-## Keys
+## Keys and invalidation
 
-`<area>:<companyId>:<rest>` — e.g. `settings:0198f3aa-...:active`, `provider-token:0198f3aa-...`.
+- `<area>:<companyId>:<rest>` (`settings:0198f3aa-...:active`); global entries use a `global:` prefix. A tenant-scoped key always carries `companyId`: a cross-tenant hit is a data leak, and the key shape makes it structurally impossible.
+- Key builders are functions next to the module that owns them, not string concatenation at call sites.
+- TTL first. Explicit delete only when the same instance wrote the change. A case that needs cross-instance invalidation is the trigger for a distributed driver, not for a pub/sub workaround on the in-memory one.
+- A cache failure degrades to a miss, never to an error for the user.
 
-- Tenant-scoped entries ALWAYS carry companyId in the key — a cross-tenant cache hit is a data
-  leak, and the naming makes it structurally impossible.
-- Global entries use `global:` prefix.
-- Key builders are constants/functions next to the module that owns them — no ad-hoc string
-  concatenation at call sites.
+## When a distributed cache arrives
 
-## Invalidation
-
-TTL-first. Explicit `del()` only when the same instance wrote the change. No pub/sub invalidation
-schemes on the in-memory driver — if a use case NEEDS cross-instance invalidation, that's the
-trigger to introduce the distributed driver, not to build workarounds.
-
-## When Redis arrives (deliberate upgrade, not a drift)
-
-Trigger: multiple instances + a real need (global rate limiting, cross-instance invalidation,
-hot config). Order of preference: **Upstash** (serverless, pay-per-request) or ElastiCache
-Serverless **Valkey**. It's a new driver behind the same port — feature code must not change. The
-one law above still applies: Redis is still not a database.
+Trigger: several instances plus a real need (global rate limit, cross-instance invalidation, hot shared config). It is a new driver behind the same port, so feature code does not change. Preference: Upstash (serverless, pay per request), then ElastiCache Serverless Valkey; either is new spending, which the maintainer decides. The law above still holds: Redis is not a database.

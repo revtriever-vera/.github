@@ -1,290 +1,57 @@
 ---
 name: observability
-description: >
-  Logging, correlation, tracing, log search and alerting rules for vera-api. Use this skill
-  whenever writing log statements, creating a new flow entry point (endpoint, cron, queue consumer),
-  propagating context to async jobs, wiring OpenTelemetry, investigating an incident through logs,
-  or creating a dashboard or alert. Triggers on: "log", "logger", "logging", "requestId",
-  "correlation", "trace", "tracing", "span", "OTel", "OpenTelemetry", "structuredMetadata",
-  "LOG_IDENTIFIER", "pino", "observability", "Grafana", "Loki", "Tempo", "LogQL", "search logs",
-  "buscar log", "investigar", "alerta", "alert", "dashboard", "cardinality", "cardinalidade".
+description: Logs, traces and metrics of vera-api (requestId, log shape, PII, Loki queries, alerts). Use when writing a log line or an entry point, or investigating production through logs.
 ---
 
 # Observability — vera-api
 
-Structured JSON logs with **pino** (`nest-pino`), traces/metrics with **OpenTelemetry**, everything
-shipped to Grafana Cloud via OTLP. Backend is config only — code never knows about Grafana.
+Structured JSON logs with pino (`nestjs-pino`, wrapped by `LogService`), traces and metrics with OpenTelemetry, all exported over OTLP. Backends are configuration; the code never knows about Grafana. Tracing, alert rules and the export pipeline are in [references/telemetry.md](references/telemetry.md): read it before adding a span or a metric, writing an alert, or touching `src/tracing.ts`.
 
-## Correlation: requestId
+## Correlation: one requestId finds the whole flow
 
-One id finds the whole flow. Non-negotiable rules:
+1. Every flow entry point creates a `requestId` (uuid v7) when none exists: the HTTP middleware, a cron tick, a queue consumer receiving an external event.
+2. Everything downstream propagates it and never recreates it: AsyncLocalStorage in process (the logger reads it, so code never passes or logs it by hand), the `QueueEnvelope` across the queue (the queue module copies `requestId`, `companyId` and the trace carrier and restores them before the first log line).
+3. A fan-out child keeps the parent `requestId` and adds its own ids (`connectionId`, `jobId`).
 
-1. **Every flow entry point creates a requestId** (uuid v7) if none exists yet:
-   HTTP request (middleware), cron tick, queue consumer receiving an EXTERNAL event (provider callback).
-2. **Everything downstream propagates it, never recreates it**: async jobs, fan-out, retries.
-   - In-process: `AsyncLocalStorage`. The logger reads it automatically — code never passes
-     requestId around by hand and never logs it explicitly.
-   - Across the queue: the publisher copies requestId (and companyId) into the `QueueEnvelope`; the
-     worker restores them into the context before any log line runs. This lives in the queue module
-     — feature code never touches it.
-3. Fan-out children keep the parent requestId. If a child needs its own identity (e.g. one job
-   per connection in a health sweep), it ADDS `connectionId`/`jobId` — it never replaces requestId.
+The acceptance test: `| requestId="..."` in Loki returns the whole story, from the entry point through every queue hop.
 
-Searching `{requestId="..."}` in Loki must return the entire story: entry point → services →
-queue hops → outbound calls. That is the acceptance test for this section.
-
-## Log shape
-
-Every log line carries (automatically, via logger context — not hand-passed):
-
-| Field        | Source                  | Notes                            |
-| ------------ | ----------------------- | -------------------------------- |
-| `requestId`  | AsyncLocalStorage       | always                           |
-| `companyId`  | AsyncLocalStorage       | whenever a tenant is in scope    |
-| `identifier` | LOG_IDENTIFIER constant | always                           |
-| `traceId`    | OTel context            | injected by pino instrumentation |
-| `meta`       | call site               | structured payload, see below    |
-
-### LOG_IDENTIFIER
-
-Each service/flow declares one stable constant. It is the grep handle for "all logs of this
-component", independent of message wording.
+## Writing a log line
 
 ```typescript
-const LOG_IDENTIFIER: string = "transactions-import";
-
-this.logger.info(
-  { identifier: LOG_IDENTIFIER, meta: { connectionId, imported } },
-  "import finished",
-);
+this.logService.info({ message: 'connection synced', identifier: LOG_IDENTIFIER, meta: { connectionId, inserted } });
 ```
 
-Naming: kebab-case, `<feature>-<operation>`. Renaming one is a breaking change for saved Grafana
-queries — treat it like renaming a public API.
+- Most modules wrap this in a `<feature>-log.service.ts` with one method per event, so messages and the identifier live in one place; follow the module's existing one.
+- `identifier` is a stable kebab-case constant per component (`<feature>-<operation>`), the handle for "all logs of this component" whatever the wording. Renaming one breaks saved queries and alerts: treat it like renaming a public API.
+- `message` is **static text**; data goes in `meta`. Name messages so that none is a prefix of another (`census company` / `census summary`, never `census` and `census summary`), because Loki matches them by substring.
+- `meta` holds ids, counts, enums, durations, error codes (`identity.invalid_email_otp`, never translated text). Never whole entities, raw provider bodies or buffers: log the id, and the raw body lives in the database.
+- **PII**: never a name, e-mail, phone, document, account or card number, a balance tied to a person, a transaction description or any free text a user typed. Credentials hide in URLs (a callback can end in the token that acts as the provider): log the shape with `redactUrl` (`core/observability/url-redaction.ts`). A module that handles provider secrets has a `*-secrecy.spec.ts` that asserts no log carries them (`bank-connections`); a new one follows it.
+- Levels: `error` when the flow broke and a person may need to act (with the ids to replay); `warn` when degraded but self-healing (retry, fallback); `info` for state transitions that matter, one line per transition; `debug` for everything else (off in production).
 
-### Structured metadata, static messages
+## Labels and cardinality
 
-- The `message` is **static text** — never interpolate data into it. Data goes in `meta`.
-  Wrong: `` `connection ${id} is now ${health}: ${reason}` ``. Right: message
-  `'connection health changed'`, meta `{ connectionId, health, reason }`.
-- `meta` is one flat-ish object per call site. IDs, counts, enums, durations — yes.
-  Whole entities, raw provider payloads, buffers — no (log the id, fetch the data in the DB).
+Loki bills by stream, and every distinct combination of labels is a new stream. The labels are a closed set: `service_name`, `deployment_environment_name`, `level`. Everything else (`identifier`, `requestId`, `companyId`, every `meta` key) is structured metadata, filtered after the pipe at no stream cost. Metric labels are closed sets too (`provider`, `result`, `reason`, `queue`, `outcome`, `template`); `companyId` is never a metric label, since slicing by tenant is the job of logs and traces.
 
-### Error codes in logs
+## Searching production
 
-Log the error CODE (`identity.invalid_email_otp`), never the translated message. The message is a
-presentation concern resolved at the HTTP boundary; the code is the stable handle for dashboards
-and alerts.
-
-### PII — hard rule
-
-Never log personal or financial data: name, email, phone, document, account or card numbers,
-balances tied to a person, transaction descriptions, free text typed by a user. Log the ids (`userId`, `connectionId`) instead. Raw
-provider payloads are stored in the database, not in logs. There is no "just this once".
-
-The same line applies to credentials, and a URL is where they hide: a callback URL can end in the
-token that authorizes acting as that provider. Log the shape, mask the secret —
-`https://.../callbacks/<provider>/***`.
-
-### Cardinality — labels vs structured metadata
-
-Where a field lands decides what it costs. Loki bills by stream: every distinct combination of
-**labels** is a new stream, and a tenant id as a label multiplies streams by tenant.
-
-- **Labels** (stream selector, `{}`): `service_name`, `deployment_environment_name`, `level`.
-  That list is closed. Adding to it is a capacity decision, not a convenience.
-- **Structured metadata** (filter with `|`): everything else — `identifier`, `requestId`,
-  `companyId`, and every `meta` key. Filtering on these is cheap and does not create streams.
-- **Metric labels**: `companyId` is **never** one. Allowed labels are closed sets — `provider`,
-  `result`, `reason`, `queue`, `outcome`, `template`. Slicing by tenant is a job for logs and
-  traces, never for metrics.
-
-## Field reference
-
-What exists to search on, by `identifier`. Adding an identifier or a `meta` key means updating this
-table — same rule as renaming one.
-
-| `identifier`                  | Covers                                                                         | Distinctive `meta` keys                                                   |
-| ----------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| `identity-auth`               | Social login (Google, Facebook), session lifecycle                             | `userId`                                                                  |
-| `auth-refresh-reuse`          | Refresh token reuse — family revoked                                           | `familyId`, `revokedSessions`, `userId`                                   |
-| `identity-company-onboarding` | Company creation (first login → company)                                       | `companyId`, `ownerUserId`                                                |
-| `onboarding-step`             | Wizard step completed/skipped, activation gate                                 | `companyId`, `step`                                                       |
-| `queue-consumer`              | Worker startup, enqueue failure, missing handler                               | `queue`, `type`, `detail`                                                 |
-| `email-send`                  | Delivery                                                                       | `template`                                                                |
-| `email-feedback`              | SES feedback: stored, suppressed, unroutable, failed                           | `type`, `eventType`, `providerMessageId`, `messageId`, `reason`, `detail` |
-| `http-error`                  | Unhandled exceptions, untranslated error codes                                 | `code`, `err`                                                             |
-| `catalog-sync`                | Catalog sync round per source (fetched, upserted, delisted, status)            | `source`, `fetched`, `upserted`, `delisted`, `status`                     |
-| `catalog-source`              | Catalog provider failure (neutral error code, never the provider body)         | `source`, `errorCode`                                                     |
-| `catalog-search`              | Catalog search errors only                                                     | —                                                                         |
-| `fixed-income-title`          | Fixed income title changed (created, updated, removed)                         | `action`, `titleId`, `kind`, `indexer`                                    |
-| `fixed-income-index-sync`     | Index series (CDI, IPCA) sync requested, synced or failed                      | `series`, `from`, `to`, `points`, `windows`                               |
-| `fixed-income-valuation`      | Valuation skipped because index data does not cover the titles                 | `status`, `titles`, `seriesLastDate`                                      |
-| `market-data-sweep`           | Quote sweep finished, group without provider, invalid payload                  | `held`, `chunks`, `group`, `type`                                         |
-| `market-data-chunk`           | One provider chunk finished (requested, stored, failed)                        | `provider`, `requested`, `stored`, `failed`                               |
-| `market-data-provider`        | Quote provider failure (neutral reason code, never the provider body)          | `provider`, `stage`, `reason`                                             |
-| `market-data-fx`              | Exchange rate (PTAX) stored, missing or failed                                 | `currency`, `date`, `source`                                              |
-| `market-data-budget`          | Provider call budget refused a reservation                                     | `provider`, `calls`                                                       |
-| `portfolio-snapshot`          | Portfolio snapshot built                                                       | `holdings`, `classes`, `missingQuotes`, `staleQuotes`, `durationMs`       |
-| `portfolio-orphan-holding`    | Holding with no asset class assignment (data bug)                              | `subjectType`, `subjectId`                                                |
-| `portfolio-export`            | Portfolio export generated                                                     | `format`, `rows`, `durationMs`                                            |
-| `contribution-suggest`        | Contribution suggestion computed, or refused because class targets are not set or every targeted class has an unknown value | `classesFunded`, `assetsFunded`, `warnings`, `classesUnknown`, `result` |
-| `spending-categories-write`   | Spending category created, renamed, flexibility changed or removed             | `categoryId`, `action`, `recategorized`                                   |
-| `spending-rules-write`        | Categorization rule written, or recategorization skipped (no driver, debug)    | `ruleId`, `matchType`, `action`, `recategorized`                          |
-| `transactions-ingest`         | Batch of transactions ingested from any source (Pluggy, file, example data)    | `source`, `accountId`, `inserted`, `updated`, `unchanged`, `duplicates`, `superseded`, `rejected`, `durationMs` |
-| `transactions-recategorize`   | Transaction, or a group of uncategorized transactions, recategorized by the user, with or without a "always to" rule | `transactionId`, `scope`, `ruleCreated`, `recategorized` |
-| `transactions-port`           | Recategorization port ran after a rule or category change                      | `scope`, `affected`                                                       |
-| `bank-connections-credentials` | Pluggy credentials saved, rotated, tested, removed or rejected (never the secret) | `action`, `status`                                                     |
-| `bank-connections-item`       | Pluggy item checked when a bank is connected                                   | `connectionId`, `outcome`, `providerStatus`                               |
-| `bank-connections-provider`   | One request to Pluggy finished (debug on success, warn on failure)             | `endpoint`, `status`, `reason`, `retryAfterSeconds`                       |
-| `bank-connections-sync-publish` | A synchronization request could not be queued (warn)                         | `connectionId`, `trigger`                                                 |
-| `bank-connections-sync-fanout` | Daily synchronization fan-out queued one job per synchronizable connection    | `connections`                                                             |
-| `bank-connections-sync`       | One connection synchronization finished, was skipped, refused (`company_mismatch`) or had an account fail | `connectionId`, `runId`, `trigger`, `status`, `accounts`, `fetched`, `inserted`, `updated`, `duplicates`, `skippedPending`, `durationMs`, `failureCode`, `reason`, `errorName` |
-| `integrations` | Integration credential saved, test failed, removed or unreadable (never the secret) | `kind`, `reason` |
-| `usage` | Paid usage meter: cap reached, recorded above the estimate, notice threshold crossed | `feature`, `task`, `period`, `estimateMicros`, `costMicros`, `kind` |
-| `usage-fx` | Paid usage fell back to the fallback USD rate | — |
-| `billing-engine` | One call to the billing engine finished, api key rejected, or fake event not delivered | `operation`, `outcome`, `latencyMs`, `status`, `problemType`, `eventType`, `reason` |
-| `plans-gate` | Premium feature denied by the plan gate | `feature`, `state` |
-| `plans-contract` | Premium contract opened or closed | `product`, `reason` |
-| `plans-lifecycle` | Premium ended: handlers ran, or one handler failed | `handlers`, `failed`, `handler` |
-| `fixed-income-schedule` | Schedule built with estimated rows because a reference rate is missing | `endpoint`, `cdiMissing`, `ipcaMissing` |
-| `fgc-coverage` | FGC coverage computed (debug) | `groups`, `overGroups`, `outside` |
-| `concentration` | Concentration computed (debug) | `groups`, `unmapped` |
-| `members-authz` | Member denied by role on a route | `route`, `required`, `role` |
-| `route-role-missing` | Write route declared without a required role (error) | `route` |
-| `positions-manual-price` | Price informed by the person saved or removed for a position without a quote | `market`, `ageDays`, `converted`, `found` |
-| `portfolio-holdings-changed` | A holdings change could not be published to rebuild the portfolio history (warn) | `source` |
-| `portfolio-history-rebuild` | Past months rebuilt from the operations: queued, started, finished, asset that does not close (warn), exhausted (error) | `months`, `skippedLive`, `assets`, `titles`, `estimated`, `missing`, `notClosing`, `durationMs`, `followUp`, `assetId` |
-| `market-data-price-history` | Historical closing prices read for the rebuild, or the source failed (warn) | `group`, `assets`, `dates`, `closes` |
-| `portfolio-evolution` | Net worth evolution series read | `status`, `points`, `months`, `flows`, `rebuildRequested`, `durationMs` |
-| `tax-report-build` | Yearly tax report built (positions on 31/12 and income received) | `year`, `partial`, `holders`, `assets`, `verified`, `incompleteHistory`, `noHistory`, `operations`, `incomePayers`, `durationMs` |
-| `self-sustain` | How much of the spending the investments cover: computed and projected (debug), monthly contribution saved | `state`, `missingQuotes`, `months`, `incomeState`, `incomeMonths`, `source`, `cleared` |
-| `llm-claude-code` | Local Claude Code driver generation finished or failed (warn) | `task`, `modelId`, `latencyMs`, `turns`, `toolCalls`, `notionalCostUsd`, `durationMs` |
-| `llm-gateway-transcription` | Audio transcription call through the AI gateway failed (warn) or was abandoned (error) | `task`, `modelId`, `attempt`, `maxAttempts`, `retryable`, `status`, `reason`, `attempts` |
-| `llm-pricing` | Model without a price in the price table (error), or transcription model without a price per second (warn, transcription unavailable) | `modelId` |
-| `notices` | Notice enqueued or failed, unsubscribed, group turned on or off, paused and resumed, channel chosen | `type`, `noticeId`, `userId`, `group`, `enabled`, `pausedUntil`, `channel` |
-| `notices-center` | Notice center: notice raised, daily delivery settled, delivered, deferred, held by pause, abandoned (error), WhatsApp fallback to e-mail, WhatsApp button tapped | `type`, `raised`, `skipped`, `userId`, `expired`, `listOnly`, `tomorrow`, `sending`, `messageId`, `channel`, `lines`, `date`, `reason`, `held`, `action`, `group` |
-| `notices-summary` | Single weekly summary: scheduled (debug), ran, skipped, abandoned (error), one module source failed (warn), backfill finished | `date`, `resetEmpty`, `sent`, `notices_only`, `empty`, `emptyWeeks`, `next`, `reason`, `module`, `order`, `companies`, `scheduled` |
-| `study-suggestions` | Study material suggested for the account situation, or one source skipped (warn) | `triggers`, `suggested`, `durationMs`, `source`, `errorName` |
-| `transactions-remove` | Transaction deleted by hand by the user | `transactionId` |
-| `bank-connections-webhook` | Pluggy webhook handled (warn when rejected or from another client) | `event`, `outcome` |
-| `onboarding-wizard` | Onboarding started, step settled, finished or dismissed; script conversation action and file; evolution preview; summary area or pending fact failed (warn); pending resolved by hand | `step`, `outcome`, `action`, `from`, `to`, `format`, `read`, `status`, `operations`, `sent`, `card`, `area`, `fact`, `key` |
-| `whatsapp-chat` | WhatsApp conversation turn routed, audio heard, turn or action failed (warn) | `route`, `latencyMs`, `linkId`, `outcome`, `durationSeconds`, `costMicros`, `code`, `kind` |
-
-`message` is static by rule, so it is a reliable filter — but it travels as the **log line**, not as
-structured metadata, so the filter is the line filter: ``|= `import failed` `` works
-and ``| message=`import failed` `` silently matches nothing (measured on a production
-Loki: zero hits where the line filter finds them). Because it is a substring match, two messages where one
-contains the other cannot be told apart — name them so neither is a prefix of the other
-(`... census company` / `... census summary`, never `... census` and `... census summary`).
-
-## Searching
-
-The entry point is almost always one of three handles.
-
-**From a requestId** — the whole story, across HTTP, queue hops and workers:
+Grafana access (env file and datasource lookup) is set up by the `prod-check` skill's script.
 
 ```logql
 {service_name="vera-api"} | requestId="0199..."
+{service_name="vera-api"} | companyId="0199..." | identifier="bank-connections-sync"
+sum by (status) (count_over_time({service_name="vera-api"} | identifier="bank-connections-sync" [1h]))
 ```
 
-**From a tenant** — everything that happened inside one company:
+- Structured metadata goes **after the pipe**; inside `{}` it silently returns nothing.
+- `message` travels as the log line, not as metadata: filter it with ``|= `import failed` ``. ``| message=`...` `` matches nothing.
+- Keep windows within 7 days; longer queries time out, and the database answers long windows better.
+- Every line carries `trace_id`: use logs to find which execution, the trace to see where the time went.
+- Queue failures are under `identifier="queue-consumer"`, with `queue`, `jobId`, `type`, `attempt`, `maxAttempts`, `detail`.
 
-```logql
-{service_name="vera-api"} | companyId="0199..."
+**Which identifiers exist and what they log**: the code is the index, so look it up instead of trusting a list.
+
+```bash
+git ls-files 'src/**/*-log.service.ts'                            # per module: its identifiers, events and meta keys
+git grep -n "identifier:" -- src/modules/<module> ':!*.spec.ts'   # call sites; follow the constant to its value
+git grep -n "'<identifier>'" -- src ':!*.spec.ts'                 # where a given identifier is declared
 ```
-
-`companyId` is structured metadata, never a label, so this filter is cheap and creates no streams.
-
-**From a component** — behaviour of one subsystem regardless of wording:
-
-```logql
-{service_name="vera-api"} | identifier="identity-auth" | userId="0199..."
-```
-
-**Counting, not reading** — turn any filter into a rate to see shape instead of lines:
-
-```logql
-sum by (step) (count_over_time(
-  {service_name="vera-api"} | identifier="transactions-import" |= `import failed` [1h]))
-```
-
-**Pivoting to the trace**: every line carries `trace_id` (injected by the pino instrumentation), so
-a log line links straight into Tempo. Use logs to find _which_ execution, traces to see _where_ the
-time went. `requestId` survives batching and manual replays and is what support asks the user
-for; `trace_id` is per-execution plumbing.
-
-**What is deliberately absent**: no name, e-mail, phone, document, account number or free text typed by a user.
-When an investigation needs the raw provider body, it is in the database, keyed by the `eventId` in
-the log — not in Loki.
-
-## Alerting
-
-- **Alert on absence, not only on errors.** The failure mode of this product is silence: a stalled
-  sync or sweep throws nothing, it just stops producing. Any periodic producer needs a
-  "did not run in the last N" rule.
-- **`NoData` must map to `Alerting`** on those rules. The Grafana default resolves no-data to OK,
-  which is exactly backwards when the absence of the signal _is_ the incident.
-- **An alert with no contact point is not an alert.** Routing is part of the definition of done.
-- **Rules follow the data.** Provisioning dashboards and rules before telemetry flows produces
-  permanent `NoData` noise, which teaches the team to ignore alerts — the worst possible outcome.
-- Alert on the **age of the oldest waiting job**, not on queue depth. Depth alone hides a stuck
-  consumer behind healthy-looking numbers.
-
-## Levels
-
-- `error` — flow broken, human may need to act. Always include the error and the ids to replay.
-- `warn` — degraded but self-healing (retry scheduled, fallback used, circuit open).
-- `info` — state transitions that matter: flow started/finished, entity state changed, message sent,
-  callback accepted/rejected. One line per meaningful transition — not per function call.
-- `debug` — everything else. Off in production by default.
-
-## Tracing
-
-**Auto-instrumentation is the baseline; manual spans are the exception.** `src/tracing.ts` starts the
-OTel SDK BEFORE any application import (first line of `main.ts`) — instrumentation patches modules at
-load, so importing the app first silently disables everything. It also loads the env file itself,
-because Nest's ConfigModule has not run yet.
-
-What it gives for free: HTTP server/client, Postgres, AWS SDK (SES/S3/KMS) and pino log
-correlation (`trace_id`/`span_id` in every line). **Never write a span per controller** — that is
-noise. Write one only when the name is a business concept (`connections.exchange_authorization_code`) via
-`TracingService.withSpan`.
-
-**Queue propagation is mandatory and is the part everyone gets wrong.** The publisher injects the
-W3C carrier into the envelope (`trace` field) and the consumer resumes it with
-`TracingService.continueFrom`, so a request that is accepted, queued and processed by a worker is
-ONE trace. Verified end to end: the same `trace_id` appears in the HTTP log and in the worker log.
-
-**Attributes over span count.** Every span carries `companyId`, `requestId` and the domain ids that
-matter (`connectionId`, `provider`). Same PII rule as logs — ids only, never personal data.
-
-**Sampling**: 100% while volume is small (best debugging, fits the free tier). The trigger to move to
-tail sampling with a Collector is the bill, not aesthetics.
-
-**Traces don't replace metrics**: the same SDK exports OTel metrics (RED per route and per queue
-handler). Use metrics for rates and percentiles, traces for the individual story.
-
-requestId and traceId coexist on purpose: traceId is per-trace plumbing, requestId is the business
-handle that survives batching and manual replays — and it is what support asks the user for.
-
-## Connection
-
-Grafana stack: not created yet — record its slug and region here when it is (see the
-vera-observability README). Datasources when writing queries follow the Grafana Cloud defaults:
-`grafanacloud-prom`, `grafanacloud-logs` (Loki), `grafanacloud-traces` (Tempo).
-
-Local/dev env values live in `~/.config/vera/grafana-otlp.env` (push token in a sibling file;
-the service account token for the Grafana API is `grafana-sa-token`, next to it). In AWS they are
-secrets injected into the task. Exporter is OTLP http/protobuf; switching backends is an env change,
-never a code change. Self-hosting the LGTM stack is a deliberate future decision, triggered only
-when Grafana Cloud free tier limits actually hurt.
-
-**Logs travel the same pipe as traces.** A pino transport turns each line into an OTLP LogRecord and
-ships it through the gateway already configured — one exporter, one auth, and `service.name` matches
-the traces, so log↔trace correlation is free. A collector sidecar (Alloy) is the fallback for
-scraping containers that are not ours, not the default.
-
-Note the trap: `@opentelemetry/instrumentation-pino` only **injects `trace_id` into the line**. It
-ships nothing. Enabling it without the transport produces logs that look correlated and never leave
-stdout.
