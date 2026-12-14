@@ -57,7 +57,12 @@ skills/
 │   ├── retro/                       # transformar um problema da entrega em uma mudança proposta
 │   ├── to-questionnaire/            # questionário para quem decide fora da conversa
 │   ├── wait-what/                   # explicar de novo, em linguagem simples, quando a pessoa se perdeu
-│   └── writing-for-agents/          # escrever skills e AGENTS.md
+│   ├── writing-for-agents/          # escrever skills e AGENTS.md
+│   ├── evals/                       # desenhar casos, calibrar juízes e comparar rodadas pareadas
+│   ├── hill-climb/                  # subida iterativa de qualidade com âncoras externas e juízes cegos
+│   ├── god-mode/                    # ajudar a escrever o prompt de uma tarefa complexa para outra sessão
+│   ├── product-intelligence/        # investigar uma aposta com evidência de uso, domínio e fluxo real
+│   └── council/                     # segunda opinião de outros fornecedores, às cegas
 ├── backend/                         # repos NestJS
 │   ├── api-conventions/SKILL.md     # DTO/zod, OpenAPI, controller, contrato de erro
 │   ├── architecture/SKILL.md        # camadas, ports, injeção
@@ -68,13 +73,15 @@ skills/
 │   ├── no-polling/SKILL.md          # trabalho disparado por fato ou prazo, nunca por varredura
 │   ├── observability/SKILL.md       # pino, OTel, requestId
 │   ├── queues-and-scheduling/SKILL.md
-│   └── testing/SKILL.md
+│   ├── testing/SKILL.md
+│   └── verify/                      # checagens mecânicas (scripts/verify.mjs) e prova no ponto real
 ├── frontend/                        # repos React
 │   ├── data-fetching/SKILL.md
 │   ├── forms/SKILL.md
 │   ├── frontend-architecture/SKILL.md
 │   ├── testing/SKILL.md
-│   └── ui-and-styling/SKILL.md      # design system e i18n (pt-BR e en)
+│   ├── ui-and-styling/SKILL.md      # design system e i18n (pt-BR e en)
+│   └── verify/                      # checagens mecânicas (scripts/verify.mjs) e prova no navegador
 ├── interface/                       # só o front recebe: qualidade de interface (web)
 │   ├── better-accessibility/        # WCAG 2.2, teclado, leitor de tela
 │   ├── better-colors/               # paleta, contraste, tokens
@@ -87,6 +94,8 @@ skills/
 │   └── interface-review/            # revisa o diff de uma mudança de interface
 └── LICENSE-*                        # licenças MIT das skills adaptadas de terceiros
 ```
+
+Cada `SKILL.md` traz só o que todo uso precisa; o que só alguns casos pedem fica em `references/` (ou em arquivos irmãos), lido quando o ponteiro manda. As descrições são curtas porque entram no contexto de toda sessão. Testes dos scripts: `node --test test/*.test.mjs`.
 
 ### Mapeamento por grupo
 

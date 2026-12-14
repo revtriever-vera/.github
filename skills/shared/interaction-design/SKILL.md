@@ -1,6 +1,6 @@
 ---
 name: interaction-design
-description: Use when specifying how a person completes a task, implementing a change to that interaction, or reviewing a flow for feedback, error recovery or accessibility.
+description: Specify, build or review how a person completes a task in the product, with its feedback, error recovery and accessibility.
 ---
 
 # Interaction Design
@@ -11,7 +11,7 @@ Walk the action from intent to result. How does the person discover it, perform 
 
 Follow the branches that change the person’s choices, feedback or recovery. Consider delay, access, concurrent edits and interrupted work where they affect the task. Group states with the same user-visible behavior. Give frequent actions a short path and irreversible actions a clear consequence.
 
-For example, a timeout after saving a note can leave the result unknown. Specify what the person sees, where the draft remains available, and how a retry avoids creating a second note. Check what the system can actually confirm before promising success or safe recovery.
+For example, a timeout after registering an aporte can leave the result unknown. Specify what the person sees, where what they typed remains available, and how a retry avoids recording the aporte twice. Check what the system can actually confirm before promising success or safe recovery.
 
 Record the behavior in the existing acceptance criteria. The interaction is specified when someone can exercise the affected path and tell, from an observable result, whether each consequential outcome worked. In a review, report the failing action, what the person experiences and what would resolve it.
 

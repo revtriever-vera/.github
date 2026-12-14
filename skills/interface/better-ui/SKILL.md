@@ -1,69 +1,29 @@
 ---
 name: better-ui
-description: Polishes surfaces and icons with exact values for border radius, optical alignment, shadows and icon states.
+description: UI polish of radius, shadows, borders, icons and hover states.
 ---
 
-Copied from jakubkrehel/skills@672ae44 `skills/better-ui/` (MIT, licence in `skills/LICENSE-jakubkrehel-skills` of this repository); only this line was added.
+Copied from jakubkrehel/skills@672ae44 `skills/better-ui/` (MIT, licence in `skills/LICENSE-jakubkrehel-skills` of this repository). Changed here: this file condensed to the rules and a router, the detection table moved to `checklist.md`, a note on Vera added; the sibling files are unchanged.
 
 # UI polish
 
-This skill holds the visual polish for surfaces and icons, with the exact value each detail takes. It applies once the underlying interaction is sound, and a polish finding never outranks a broken interaction.
+Polish for surfaces and icons, applied once the interaction is sound; a polish finding never outranks a broken interaction. The values are exact (`oklch(0 0 0 / 0.1)` is not `0.15`, `1.5px` is not `2px`), except the optical nudges and the concentric-padding cutoff, which are judged by eye. Keep the project's library, tokens and density: a deliberate, consistent convention (no shadows, say) is a preference; the same detail done two ways is a finding.
 
-## Exact values, optional polish
+Owned elsewhere: wrapping, figures, text spacing → `better-typography`; hit areas, keyboard, ARIA, reduced motion → `better-accessibility`; grouping, spacing, breakpoints, spatial RTL → `better-layout` (directional icon mirroring stays here); color tokens and contrast → `better-colors`; every animation → `better-motion`.
 
-The values below are exact, not ranges to approximate. An outline at `oklch(0 0 0 / 0.1)` is not one at `0.15`, and a `1.5px` stroke is not `2px`. The optical nudges and the concentric padding cutoff are the exceptions. They are starting points, judged by eye.
+**In Vera.** Radius, shadow and icon choices come from the design system (`ui-and-styling`): `rounded-control`, `rounded-card`, `shadow-card`, `shadow-control`, `shadow-popover`, and `lucide-react` icons. Tailwind 4's `hover:` already compiles under `@media (hover: hover)`. Light theme only, so the dark-mode values below do not apply.
 
-Keep the project's component library, tokens and density. A deliberate and consistent project convention, such as a style with no shadows, is a preference and not a finding. The same detail done two ways within the project is a finding.
+## Rules
 
-Text wrapping, font rendering, tabular numbers and text spacing belong to `better-typography`. Hit areas, keyboard support, ARIA and the reduced-motion requirement belong to `better-accessibility`. Grouping, section spacing, breakpoints and spatial RTL belong to `better-layout`, except directional icon mirroring. Color tokens and contrast measurement belong to `better-colors`. Transitions, enters and exits, icon swaps and every other animation belong to `better-motion`.
-
-## Outer radius equals inner radius plus padding
-
-Where nested surfaces share a visible, even inset, the outer radius is the inner radius plus the padding plus any border width. Past `24px` of padding, or where the padding is deliberately asymmetric, treat the layers as separate surfaces and keep each one's radius token. Recipes are in [surfaces.md](surfaces.md).
-
-## Align optically where geometry looks off
-
-Where geometric centering looks off, nudge by eye. Give a button `2px` less padding on its icon side, shift a play triangle toward its point and fix asymmetric glyphs in the SVG itself. Recipes are in [surfaces.md](surfaces.md#optical-alignment).
-
-## Shadows for elevation, borders for structure
-
-Where a border exists only to create depth, replace it with layered transparent `box-shadow` values. Keep borders on dividers, separators, table cells and selected states. Keep them on form inputs too, whose boundary needs 3:1 non-text contrast under `better-accessibility`. Focus rings belong to `better-accessibility` as well.
-
-Forced-colors mode removes every `box-shadow`. Keep `border: 1px solid transparent` under a shadow ring so that mode still draws an edge. Recipes are in [surfaces.md](surfaces.md#shadow-recipes).
-
-## Outline images in pure black or white
-
-Give content images a `1px` outline inset by `1px`. Use `oklch(0 0 0 / 0.1)` in light mode and `oklch(1 0 0 / 0.1)` in dark. Never use a palette near-black, a tinted neutral or the accent color, because the tint shows as a colored fringe on the image edge. Skip transparent artwork such as logos and illustrations. The recipe is in [surfaces.md](surfaces.md#image-outlines).
-
-## Hover effects only on hover-capable pointers
-
-Put hover-only styling behind `@media (hover: hover)`. On touch, `:hover` latches after a tap and reads as a stuck selected state. Tailwind 4's `hover:` variant already compiles under that query, and Tailwind 3's does not. Where a control draws its own pressed state, set `-webkit-tap-highlight-color: transparent` so the default gray flash does not double it.
-
-## Contain scroll inside overlays
-
-Give scrollable dialogs, drawers, menus and side panels `overscroll-behavior: contain`, so scrolling past their end never scrolls the page behind.
-
-## Match icon stroke to text weight
-
-An icon's rendered stroke tracks the weight of the text beside it, from `1.5px` at 400 to `2.5px` at 700. Use one icon library per surface. The table, sizing and grid rules are in [icons.md](icons.md).
-
-## One SVG, recolored per state
-
-Icons use `currentColor` and take hover, selected and disabled states from CSS color and opacity, never from separate assets. Outline is the default variant, and fill marks the active state. Under `dir="rtl"`, mirror only icons whose meaning follows reading direction. See [icons.md](icons.md#icons-in-rtl).
+- **Outer radius = inner radius + padding** (+ border) where nested surfaces share an even inset; past `24px` of padding or with deliberate asymmetry, treat them as separate surfaces with their own radius tokens. → [surfaces.md](surfaces.md)
+- **Align optically where geometry looks off**: `2px` less padding on a button's icon side, a play triangle shifted toward its point, asymmetric glyphs fixed in the SVG. → [surfaces.md](surfaces.md#optical-alignment)
+- **Shadows for elevation, borders for structure.** Replace a border that only creates depth with layered transparent shadows; keep borders on dividers, table cells, selected states and form inputs (3:1 boundary under `better-accessibility`). Under a shadow ring keep `border: 1px solid transparent`, since forced-colors mode drops every shadow. → [surfaces.md](surfaces.md#shadow-recipes)
+- **Outline content images** with a `1px` inset outline in pure black at `0.1` (`oklch(0 0 0 / 0.1)`; white at `0.1` on dark), never a tinted neutral or the accent; skip transparent artwork. → [surfaces.md](surfaces.md#image-outlines)
+- **Hover only on hover-capable pointers** (`@media (hover: hover)`), or `:hover` latches after a tap. Where a control draws its own pressed state, `-webkit-tap-highlight-color: transparent`.
+- **Contain scroll in overlays**: `overscroll-behavior: contain` on scrollable dialogs, drawers, menus and side panels.
+- **Icon stroke tracks the adjacent text weight**, `1.5px` at 400 to `2.5px` at 700; one icon library per surface. → [icons.md](icons.md)
+- **One SVG recolored per state**: `currentColor`, states from color and opacity, outline by default and fill for active; under RTL mirror only icons whose meaning follows reading direction. → [icons.md](icons.md#icons-in-rtl)
 
 ## Before you finish
 
-| Detection | Fix |
-| --- | --- |
-| Padded parent and child with the same `rounded-*` or `border-radius` | Add the padding to the outer radius |
-| `box-shadow: 0 0 0 1px` ring with no `border` beside it | `border: 1px solid transparent` |
-| `outline-slate-*`, `outline-zinc-*` or a hex outline color on `img` | `outline-black/10` and `dark:outline-white/10` |
-| `fill="#..."` or `stroke="#..."` inside an icon SVG | `currentColor` |
-| Plain-CSS `:hover` or Tailwind 3 `hover:` outside `@media (hover: hover)` | Wrap it in the query |
-| `overflow: auto` or `overflow-y-auto` on a dialog, drawer or menu with no `overscroll-behavior` | `overscroll-behavior: contain` |
-
-## Reporting
-
-**Verification.** Without a browser, read every state the component defines from the code, such as hover, pressed, selected, loading and empty. With one, walk each state in both themes. Report every check you could not run as `Not verified`.
-
-A standalone review takes its severity ladder and format from [reporting.md](reporting.md).
+Walk [checklist.md](checklist.md) over the change. Verify without a browser: every state the component defines (hover, pressed, selected, loading, empty). With one: walk each state. Report what you could not run as `Not verified`. A standalone review takes its severity and format from [reporting.md](reporting.md).

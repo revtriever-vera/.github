@@ -1,15 +1,15 @@
 ---
 name: diagnosing-bugs
-description: Diagnosis loop for a Hotfix and for any hard bug or performance regression. Use when something is broken, throwing, failing or slow, when it fails only sometimes ("às vezes", "intermitente"), and before fixing a defect whose cause is not yet shown.
+description: Diagnose a Hotfix, a hard or intermittent bug ("às vezes falha"), or a performance regression before fixing a defect whose cause is not yet shown.
 ---
 
 # Diagnosing Bugs
 
-Copied from mattpocock/skills@4ae2317 `skills/engineering/diagnosing-bugs/` (MIT, licence in `skills/LICENSE-mattpocock-skills` of this repository); only the description, this line and the next paragraph were changed.
+Copied from mattpocock/skills@4ae2317 `skills/engineering/diagnosing-bugs/` (MIT, licence in `skills/LICENSE-mattpocock-skills` of this repository); only the description, this line, the next paragraph and the tone of Phase 1 were changed, and the intermittent and performance branches moved to `references/`.
 
 A discipline for hard bugs. Skip phases only when explicitly justified.
 
-When exploring the codebase, use the module map and the rule pages the repo's `AGENTS.md` points to. Production evidence comes from `prod-check` and from the read-only access the workspace describes. The regression test of Phase 5 is the failing test the working agreement asks of a Hotfix.
+When exploring the codebase, use the module map and the rule pages the repo's `AGENTS.md` points to. Production evidence comes from `prod-check` and the log search in `observability`, read-only. The regression test of Phase 5 is the failing test the working contract asks of a Hotfix: it must fail on the current code, so it proves the fix and not just the test.
 
 ## Redact
 
@@ -21,7 +21,7 @@ If the redacted output is not enough to diagnose the bug, say so and ask the use
 
 **This is the skill.** Everything else is mechanical. If you have a **tight** pass/fail signal for the bug (one that goes red on _this_ bug), you will find the cause; bisection, hypothesis-testing, and instrumentation all just consume it. If you don't have one, no amount of staring at code will save you.
 
-Spend disproportionate effort here. **Be aggressive. Be creative. Refuse to give up.**
+Spend disproportionate effort here: every later phase is only as good as this signal, so try the unusual seams before settling for a weak loop.
 
 ### Ways to construct one, in roughly this order
 
@@ -48,20 +48,18 @@ Treat the loop as a product. Once you have _a_ loop, **tighten** it:
 
 A 30-second flaky loop is barely better than no loop; a 2-second deterministic one is tight, a debugging superpower.
 
-### Non-deterministic bugs
-
-The goal is not a clean repro but a **higher reproduction rate**. Loop the trigger 100×, parallelise, add stress, narrow timing windows, inject sleeps. A 50%-flake bug is debuggable; 1% is not, so keep raising the rate until it's debuggable.
+An intermittent bug or a performance regression changes how the loop is built and how you instrument: read [references/intermittent-and-performance.md](references/intermittent-and-performance.md).
 
 ### When you genuinely cannot build a loop
 
-Stop and say so explicitly. List what you tried. Ask the user for: (a) access to whatever environment reproduces it, (b) a redacted captured artifact (HAR file, log dump, core dump, screen recording with timestamps), or (c) permission to add temporary production instrumentation. Do **not** proceed to hypothesise without a loop.
+Stop and say so explicitly. List what you tried. Ask the user for: (a) access to whatever environment reproduces it, (b) a redacted captured artifact (HAR file, log dump, core dump, screen recording with timestamps), or (c) permission to add temporary production instrumentation. A hypothesis without a loop cannot be confirmed or ruled out, so it only adds a guess. A new attempt needs a new lead; repeating the same probe in the same broken environment is not one.
 
 ### Completion criterion: a tight loop that goes red
 
 Phase 1 is done when the loop is **tight** and **red-capable**: you can name **one command** (a script path, a test invocation, a curl) that you have **already run at least once** (show the invocation and its output, redacted), and that is:
 
 - [ ] **Red-capable**: it drives the actual bug code path and asserts the **user's exact symptom**, so it can go red on this bug and green once fixed. Not "runs without erroring"; it must be able to _catch this specific bug_.
-- [ ] **Deterministic**: same verdict every run (flaky bugs: a pinned, high reproduction rate, per above).
+- [ ] **Deterministic**: same verdict every run (flaky bugs: a pinned, high reproduction rate, per the intermittent branch).
 - [ ] **Fast**: seconds, not minutes.
 - [ ] **Agent-runnable**: you can run it unattended; a human in the loop only via `scripts/hitl-loop.template.sh`.
 
@@ -110,8 +108,6 @@ Tool preference:
 3. Never "log everything and grep".
 
 **Tag every debug log** with a unique prefix, e.g. `[DEBUG-a4f2]`. Cleanup at the end becomes a single grep. Untagged logs survive; tagged logs die.
-
-**Perf branch.** For performance regressions, logs are usually wrong. Instead: establish a baseline measurement (timing harness, `performance.now()`, profiler, query plan), then bisect. Measure first, fix second.
 
 ## Phase 5: Fix + regression test
 

@@ -1,6 +1,6 @@
 ---
 name: wait-what
-description: Re-explain the last message when it did not land. Use when the person says they did not follow ("não entendi", "como assim", "explica de novo", "traduz").
+description: Re-explain the last message when the person did not follow it ("não entendi", "como assim").
 ---
 
 Adapted from mattpocock/skills@4ae2317 `skills/productivity/wait-what/` (MIT, licence in `skills/LICENSE-mattpocock-skills` of this repository). Adaptations: the agent reaches it on its own, in pt-BR, with the domain words of the product.

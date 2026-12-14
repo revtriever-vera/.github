@@ -1,134 +1,56 @@
 ---
 name: better-interface
-description: Reviews a screen, flow or whole interface across accessibility, layout, writing, typography, color, UI polish and motion, and returns one ranked report.
+description: Review a whole screen or flow across every better-* domain.
 ---
 
-Copied from jakubkrehel/skills@672ae44 `skills/better-interface/` (MIT, licence in `skills/LICENSE-jakubkrehel-skills` of this repository). Changed here: a change review is run by the agent, not handed to the user.
+Copied from jakubkrehel/skills@672ae44 `skills/better-interface/` (MIT, licence in `skills/LICENSE-jakubkrehel-skills` of this repository). Changed here: a change review is run by the agent, not handed to the user; this file condensed, the detection table moved to `checklist.md`, a note on Vera added.
 
-# Interface
+# Interface review
 
-This skill runs a cross-discipline review. It routes the interface to each `better-*` skill, collects their evidence and consolidates one ranked verdict.
+Orchestration is all this skill owns: it routes the interface to each `better-*` skill, collects their evidence and consolidates one ranked verdict. A change (branch, PR, commit range, uncommitted work) goes to `interface-review`, which resolves the scope and hands the review back here; never guess a diff yourself. On a change review, the cap and the verdict cover only `Introduced` and `Regression` findings, so a change whose findings are all `Pre-existing` is an `Approve`.
 
-Orchestration is all it owns. Accessibility rules belong to `better-accessibility`, structure to `better-layout`, copy to `better-writing`, type to `better-typography`, color to `better-colors`, visual polish to `better-ui` and motion to `better-motion`.
+Evidence, not taste: press hard on the escalation triggers and leave deliberate project choices alone. A density, radius or voice you merely disagree with is not a finding. `Approve` means you inspected what you claim to have inspected.
 
-Change-scoped review of uncommitted work, branches and pull requests belongs to `interface-review`.
+**In Vera.** The working contract has the agent run `interface-review` before the PR of any change a person sees and fix the `HIGH` findings that change introduced. The design system in `vera-fe` (`ui-and-styling`) wins over generic advice; a finding against the design system itself is reported, not fixed. Preview with `npm run dev`; `routes/_dev/ui.tsx` shows the primitives.
 
-## Evidence, not taste
+## Steps
 
-Press hard on the escalation triggers and leave deliberate project choices alone. A trigger is a failure whatever the style guide says. A density, radius or voice you merely disagree with is not a finding.
+1. **Resolve the scope** (screen, flow, feature or repository) and state it. Cover it in every domain, including its empty, loading, error and narrow-width states. Too large to inspect credibly: narrow to one complete flow (the one the request centers on, else the entry path every user passes), state the boundary and what it excluded.
+2. **Recon.** Identify the framework, styling system, component library, tokens, viewports and preview or test commands; write every fix in that idiom. Read what the project wrote about its interface (`AGENTS.md`, `CLAUDE.md`, design-system docs) and name what you found. A documented convention settles taste but never excuses a trigger; when a guideline or shared token causes a finding, report it once against that source.
+3. **Load every domain skill and review in this order**, so foundations are not hidden by polish: `better-accessibility`, `better-layout`, `better-writing`, `better-typography`, `better-colors`, `better-ui`, `better-motion`. Take each one's principles, references and verification checks; its severity ladder and format are replaced by this file's. A skill that cannot load makes its domain `Not reviewed`, never recreated from memory. An issue two skills seem to cover goes to the owner of the underlying rule.
+4. **Verify what can be verified.** Run the safe checks the project offers; inspect the rendered interface when runtime or visual judgment matters, and report the command or interaction and its result. A check you cannot run is `Not verified`, never a finding.
+5. **Report** in [review-format.md](review-format.md), after walking [checklist.md](checklist.md).
 
-The bar for reporting is evidence. The bar for `Approve` is that you inspected what you claim to have inspected.
+## Evidence and severity
 
-## 1. Resolve the scope first
+Every finding cites `path/to/file:line` and shows the current code. A result that follows from declared values (a fixed `384px` panel at 320px) is a source finding; a runtime-dependent visual claim needs the render; a screenshot alone cannot support a code finding.
 
-Infer the screen, flow, feature or repository scope from the request and current workspace. State the resolved scope in the output.
-
-Cover all of it in every domain, including the empty, loading, error and narrow-width states where they exist.
-
-When the scope is too large to inspect credibly, narrow it to one complete flow. Take the one the request centers on, or failing that the entry path every user must pass through. State the boundary and what it excluded. Never imply uninspected surfaces were reviewed.
-
-## 2. Send a change to `interface-review`
-
-A request naming a branch, pull request, commit range or uncommitted changes is a change review. Say so and run `interface-review`. Never resolve a change scope yourself, because a guessed diff gives the report a scope nobody can check.
-
-When `interface-review` hands a review back, apply everything below to it. The cap and the verdict cover `Introduced` and `Regression` findings only, so a change whose only findings are `Pre-existing` is an `Approve`.
-
-## 3. Recon before judgment
-
-Identify the framework, styling system, component library, design tokens, supported viewports and any preview or test command. Write every fix in the project's own idiom, never as a request to adopt a different stack.
-
-Then read what the project has written about its own interface: `CONTRIBUTING.md`, `CODING_STANDARDS.md`, `AGENTS.md`, `CLAUDE.md`, a design-system doc, Storybook docs and interface ADRs. Name which you found, or that there are none.
-
-A documented convention settles matters of taste but never excuses a trigger or a domain rule violation. What it changes is **where** you report. When a guideline or shared token is the cause, report it once against that source, with the components as its locations.
-
-## 4. Use domain skills as the sources of truth
-
-Load every owning skill below and complete each domain review before consolidation. Review in this order so foundational failures are not hidden by polish:
-
-1. `better-accessibility`
-2. `better-layout`
-3. `better-writing`
-4. `better-typography`
-5. `better-colors`
-6. `better-ui`
-7. `better-motion`
-
-From each, take its principles, its references and its verification checks. Its severity ladder and its format are for standalone use; the ones in this file replace them.
-
-If an owning skill is unavailable, mark that domain `Not reviewed`, name it and continue with the rest. Do not recreate its rules from memory, substitute a neighbour or claim holistic coverage.
-
-When two skills appear to cover one issue, assign it to the owner of the underlying rule and note secondary effects in the **Why** cell.
-
-## 5. Verify what can be verified
-
-Run the safe, relevant checks the project offers. Inspect the rendered interface when runtime behavior or visual judgment matters, and report the exact command or interaction and its result. A check you cannot run is **Not verified**, never a finding.
-
-## Require evidence
-
-Every finding cites `path/to/file:line` and shows the current implementation. Source alone cannot support a visual finding when runtime behavior determines the result. A result that follows from declared values, such as a fixed `384px` panel at a 320px viewport, is a source finding. A screenshot alone cannot support a code finding.
-
-## Rank by user impact
-
-Use one shared severity scale:
-
-- `HIGH`: blocks a task, misleads the user, hides content or controls, causes data-loss risk or creates a repeated systemic failure.
+- `HIGH`: blocks a task, misleads, hides content or controls, risks data loss, or is a repeated systemic failure.
 - `MEDIUM`: meaningfully harms comprehension, efficiency, adaptability or consistency.
-- `LOW`: isolated polish with limited task impact.
+- `LOW`: isolated polish.
 
-Within a severity, rank by how many places the finding reaches and how much one fix buys. A token or shared-component fix outranks the same symptom in one leaf.
+Within a severity, rank by reach and by how much one fix buys: a token or shared-component fix outranks the same symptom in one leaf.
 
-**Escalation triggers.** Once the owning skill confirms one of these, it is `HIGH` on sight, never averaged down because the surface is minor:
+**Escalation triggers**, `HIGH` on sight once the owning skill confirms them, ranked above every other finding and exempt from the cap (list every one: a cap may shorten a report, never hide a blocker):
 
-- An interactive control with no accessible name.
-- A keyboard-reachable control with no visible focus indicator.
-- A control or path reachable by pointer but not by keyboard.
-- Motion or auto-playing content that ignores `prefers-reduced-motion`.
-- Content or a control clipped, overlapped or unreachable at 320px width or 200% zoom.
-- Body or control text whose rendered contrast pair fails its required ratio.
-- State or meaning carried by color alone.
-- A destructive action with no confirmation, undo or distinct treatment.
-- Truncated content with no way to reach the full value.
-- Content or a control reachable only past a scroll edge or behind a disclosure that has no visible cue.
-- An error that names no way to recover from it.
-- A semantic color used against its meaning, such as the danger hue on a non-destructive action.
-- A state change carried by motion alone, with no color, icon or label left behind when the animation does not run.
+- an interactive control with no accessible name;
+- a keyboard-reachable control with no visible focus indicator;
+- a control or path reachable by pointer but not by keyboard;
+- motion or autoplay that ignores `prefers-reduced-motion`;
+- content or a control clipped, overlapped or unreachable at 320px width or 200% zoom;
+- body or control text failing its contrast ratio;
+- state or meaning carried by color alone;
+- a destructive action with no confirmation, undo or distinct treatment;
+- truncated content with no way to the full value;
+- content past a scroll edge or behind a disclosure with no visible cue;
+- an error that names no way to recover;
+- a semantic color used against its meaning (danger hue on a safe action);
+- a state change carried by motion alone.
 
-Triggers rank above every other finding and are exempt from the cap, so list every one. A cap may shorten a report; it may never be why a blocker went unreported.
-
-These set severity, not new rules. The owning skill decides whether the symptom is present; this list decides what it costs.
+If an owning skill is unavailable, mark that domain `Not reviewed`, name it and go on; recreating its rules from memory or claiming holistic coverage hides the gap.
 
 ## Prefer the cheaper fix
 
-Severity says how bad a finding is; this says which fix to propose. When more than one would work, take the earliest that does:
+Take the earliest that works: **delete** (a separator space could carry, an animation on a frequent interaction, redundant ARIA), **use the platform** (native element or focus ring), **reuse** an existing token or step, **correct the value** the owning skill gives, and only then **add**. Code under review that adds what a deletion would fix is itself a finding.
 
-1. **Delete.** A separator that space would carry, an animation on a high-frequency interaction, an ARIA attribute a native element makes redundant, a ramp nothing imports.
-2. **Use the platform.** The native element, the native control or the browser's own focus ring, in place of a custom rebuild.
-3. **Reuse what the project has.** An existing token, spacing step or motion curve, before any new value.
-4. **Correct the value.** The wrong easing, radius, gap or contrast pair, using the exact value the owning skill gives.
-5. **Add.** A new token, a wrapper, a media query, an ARIA attribute the platform cannot supply.
-
-When the code under review adds what **Delete** would fix, that is a finding, and its **After** is the deletion.
-
-## Consolidate systemic findings
-
-One root cause is one finding, with every confirmed location in the same row. Report at most 15 findings. Never pad toward the cap; a short review or no findings is a valid result.
-
-## Review without mutating by default
-
-Treat a review request as read-only. Do not edit source unless the user also asks you to implement the findings. When they do, keep the consolidated report as the change scope and re-run the relevant verification afterward.
-
-## Before you finish
-
-| Mistake | Fix |
-| --- | --- |
-| A separate findings section per domain | Merge them into one table ranked by severity, then reach |
-| A rendering claim whose only evidence is source | Inspect the rendered state, or mark it **Not verified** |
-| A coverage row whose evidence cell names no file, component or check | Inspect that domain, or mark it `Not reviewed` with the reason |
-| A domain marked `Clear` although its skill never loaded | Mark it `Not reviewed` and name the skill |
-| The same symptom in several rows, one per component | One row against the shared token or component, listing every location |
-| An **After** that adds a wrapper, token or ARIA attribute | Check whether a deletion or the native element fixes it first |
-| A fix written in a library or styling system the project does not use | Rewrite it in the project's own idiom |
-
-## Review output format
-
-The format lives in [review-format.md](review-format.md): scope and coverage, the findings table, verification and the verdict. A review is not finished until its findings are reported there.
+One root cause is one finding with every location in its row; at most 15 findings, never padded. A review is read-only unless the user also asks for the fixes; then the report is the change scope and verification reruns after.

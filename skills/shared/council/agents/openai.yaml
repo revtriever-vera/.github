@@ -1,0 +1,7 @@
+interface:
+  display_name: "Council"
+  short_description: "Several models judge the same decision blind"
+  default_prompt: "Use $council to get a blind second opinion from other models on a decision."
+
+policy:
+  allow_implicit_invocation: false
