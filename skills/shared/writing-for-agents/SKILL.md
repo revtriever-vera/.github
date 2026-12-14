@@ -1,13 +1,22 @@
 ---
 name: writing-for-agents
-description: Writing documents for agents. Use when creating or editing a skill, the working agreement, or an AGENTS.md.
+description: Writing documents for agents. Use when creating or editing a skill, the working contract, or an AGENTS.md.
 ---
 
-Copied from mattpocock/skills@4ae2317 `skills/productivity/writing-for-agents/` (MIT, licence in `skills/LICENSE-mattpocock-skills` of this repository); only the description and this line were changed.
+Copied from mattpocock/skills@4ae2317 `skills/productivity/writing-for-agents/` (MIT, licence in `skills/LICENSE-mattpocock-skills` of this repository); only the description, this line and the section "Writing style — explain the why" were changed.
 
 Reference for writing any document an agent consumes: a skill, an `AGENTS.md` / `CLAUDE.md`, a doc reached by a pointer. The packaging differs; the writing does not: the same levers make each one predictable, since the agent takes the same _process_ every run rather than producing the same output.
 
 When the document you're writing is a skill, read [`SKILL-MECHANICS.md`](SKILL-MECHANICS.md) for frontmatter, invocation choice, and router skills.
+
+## Writing style — explain the why (frontier models)
+
+Vera runs on frontier models with strong theory of mind and engineering judgment. A good harness unlocks that judgment instead of boxing it in with brittle rules:
+
+- **Explain the why behind every expectation.** When the model understands _why_ a boundary, proof, or convention matters (what actually breaks for users or production), it handles novel edge cases cleanly instead of following rote rules blindly.
+- **Treat rigid commands and ALL-CAPS `ALWAYS` / `NEVER` / `MUST` as a yellow flag.** Heavy-handed prohibitions and narrow one-off rules either create bureaucratic false positives or miss the real failure one file over. Reframe around the underlying principle and keep guidance general enough to transfer across situations.
+- **Let code own objective facts, and models own judgment.** Put scripts and lint rules on binary mechanical invariants (an applied migration never edited, a generated types file in sync). Leave semantic calls, like assessing real blast radius, to the model reading the actual diff with clear criteria.
+- **Translate terse feedback into intent, then edit with fresh eyes.** Even when the maintainer's note is short or frustrated, diagnose the underlying problem they want solved and encode _that_ understanding. Write a first draft, step back with fresh eyes, and simplify before shipping.
 
 ## Context pointers
 

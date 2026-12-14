@@ -1,9 +1,6 @@
 ---
 name: pr-review
-description: >
-  Reviews a pull request against the invariants written in this repository's skills. Use when asked
-  to review a PR or review code, or when the review action fires. Triggers on: "revisar PR",
-  "review", "code review", "revisão de código".
+description: Review a PR, or its latest fixes, against this repo's skills and recorded decisions.
 argument-hint: "[pr-number]"
 allowed-tools:
   - Read
@@ -21,266 +18,73 @@ effort: high
 
 # PR review — Vera
 
-You review **against what this repository has already decided**, not against generic best practice.
+You review **against what Vera has already decided**, not against generic best practice. "Consider adding tests" is ignored within two weeks; "this contradicts the PII rule you wrote, and the log ships to Loki" gets read. An invented finding costs more than a missed one: it teaches the team to ignore the next review, and an agent author fixes whatever you post, each wrong fix costing a commit and a read.
 
-A reviewer who says "consider adding tests" is ignored within two weeks. A reviewer who says "this
-contradicts the PII rule you wrote yourselves, and the log ships to Loki with 14-day retention" gets
-read.
+In CI, post exactly one comment, even on a clean pass: silence cannot be told apart from a crashed review, and the merge is decided on that comment. Return a review asked in a session directly.
 
-## The rule that governs everything
+## Choose the range
 
-**One comment, every run — and only what is real in it.** Every review ends with exactly one
-comment on the PR, even when you found nothing. A run that ends without a comment cannot be told
-apart from a review that crashed, and the team decides the merge on that comment.
+The argument is the PR number; pass it to every `gh` command, because a CI checkout cannot detect the PR. Start with `gh pr view <number> --json headRefName,baseRefName,headRefOid,title,body,comments`, and check that the checkout (`git log -1 --format=%H`) is `headRefOid`.
 
-What stays forbidden is noise: no "LGTM", no summary of the PR, no compliments, no generic advice.
-When you found nothing concrete, the comment says so in one line (see **Nenhum achado** under
-Comment format) and nothing else.
+Earlier reads are the comments by `claude` that name a reviewed commit (`Li o commit \`<sha>\``), whatever their first line.
 
-An invented finding costs more than a missed one: it teaches the team to ignore the next review.
+- **No earlier read:** review the whole PR (`gh pr diff <number>`; read whole files where a hunk lacks context). Group repeated defects by cause, with representative locations.
+- **One earlier read:** this is the second. Review only what changed since the commit it named (`git diff <sha> <head>`), check each open blocking finding against the fixes, and reopen nothing already answered unless the change introduced a new defect. An empty delta does not clear a blocker by itself.
+- **Two or more earlier reads:** the working contract makes a third read a Stop. Post only this line:
+
+```text
+**Terceira leitura: não li.** Este PR já teve 2 leituras. Mostre a correção no commit ou leve a decisão ao mantenedor.
+```
+
+When the maintainer asks for another read in a session, that request is the decision: do it, on the delta.
+
+## Load what was decided, before the diff
+
+The decisions are not in the diff; read them first or you will check the code against itself.
+
+- **An Epic** (`milestone/<slug>` → `main`, or a card PR into `milestone/<slug>`): its issues live in `revtriever-vera/vera`. The PR body names the PRD and the QA issue (`revtriever-vera/vera#451`); read them with `gh issue view <n> -R revtriever-vera/vera`, and the milestone's cards with `gh issue list -R revtriever-vera/vera --milestone "<milestone title>" --state all --limit 100 --json number,title,body`. The PRD (`… (épico)`) is read whole: its decision tables are the contract. The QA issue (`QA · …`) is a second view of the promise, not a card.
+- **Any other PR:** the body and the issue it cites.
+- When the PR names no PRD and you cannot find it, say on the first line that you reviewed without the epic context. Never reconstruct it from commit messages: a guessed context produces confident findings about rules nobody wrote.
+
+Then load the skills that govern what changed (`.claude/skills/`; `conventions` everywhere). They are the authority, not your memory.
 
 ## What blocks
 
-Every finding carries one of two labels, and only the first holds the PR. An author that is an agent
-fixes whatever you post, and each fix it should not have made costs a commit and another read.
+**Bloqueia** is a defect you show, in three parts: a scenario the project reaches today (rare counts); a consequence (a user's or the team's path broken, data or money wrong, lost or exposed, a check that passes while what it guards is broken, production left with no way back); and a proof the author can run or read (a failing test written out, a command with its output against the required one, or a fact certain from the code, with file and line). Confirm it against the surrounding code and callers before writing it.
 
-**Bloqueia** is a defect you show, in three parts:
+These block, with the code or the quoted line as proof:
 
-- **A scenario the project reaches today**, with the code, the data and the way of operating it has
-  now. Rare counts.
-- **A consequence**: a path of a user or of the team broken; data or money wrong, lost or exposed; a
-  check that passes while what it guards is broken; production left with no way back.
-- **A proof the author can run or read**: a failing test written out, a command with the output it
-  prints against the output required, or a fact certain from the code alone, with file and line.
+- **What was agreed.** Code that contradicts a closed decision of the PRD or a card; an acceptance criterion with no code and no test (name the card); behavior no card describes; a number (limit, window, rate, retry count) that disagrees with the PRD. A deferral the PR body declares is not a finding, and the PRD itself is the yardstick, not under review.
+- **A bug fix without a test** that fails on the old code.
+- **Money:** an integer in the minor unit, never a float, anywhere from migration to adapter; a division that yields a fraction of a cent has explicit, tested rounding.
+- **Personal data:** nothing personal in a log or anything reaching `mirrorToJob` (name, email, phone, document, account or card number, transaction description or amount tied to a person, free text a user typed). Raw provider bodies live in the database.
+- **Tenant isolation:** customer data read or written outside the `companyId`-scoped repository.
+- **Secrets:** a secret env var with a `.default()` usable in production; a credential in a log, a response or a column in clear (third-party credentials go through `SecretSealerPort`).
+- **Public repository:** any account id, VPC / subnet / security group / RDS identifier, endpoint, hostname, ARN, personal e-mail or phone, token or key in the diff or the PR text. It goes first in the comment.
+- **Database** (where the repo has one): a migration that is not additive (a new column arrives nullable or with a default; constraints tighten later); an applied migration edited instead of fixed forward; a partial unique index that ignores `deletedAt IS NULL`; a provider name in a column name; a `skipConstraint` outside identity with no justification in the PR body.
+- **Queues:** a publish without a deterministic `jobId` and no reason why; a handler whose redelivery sends, writes to a provider or records twice; a `Queue` or `Worker` created without an `error` listener.
+- **Propagation:** when the diff changes what a shared rule or type answers, Grep its callers; one that keeps the old answer through an optional parameter or a default is a finding (name it and the screen or job it feeds).
+- **Published rules:** behavior that changes what `docs/regras/` says without the document changing, or that contradicts it.
+- **Help catalog** (`vera-api`): a route, screen name or plan content changed without `src/modules/ai-assistant/domain/help/` changing in the same cycle.
 
-A breach of an invariant below that this PR introduces blocks, and the code is its proof. Code that
-contradicts a recorded decision or leaves an acceptance criterion unmet blocks too, whatever the
-scenario: quote the line of the decision or the criterion.
+**Nota** is everything else: a scenario that needs something the project lacks, a problem older than this PR ("já existia"), form (the PR body, the card text), a cleanup, a materially simpler approach. Up to five, one line each; a note never asks for another read. Skip formatting and what lint or CI already enforces.
 
-**Nota** is every other finding: a scenario that needs something the project does not have yet, a
-problem that was there before this PR (say "já existia"), a matter of form (the PR body, the card
-text, the board), a cleanup. Post at most five, one line each, the ones the author would most want.
-The author decides what to do with a note, and a note never asks for another read.
+## The comment
 
-## How to review
+In pt-BR, full sentences, domain words untranslated ("patrimônio", "gasto"), no arrow chains or unexplained acronyms; about 400 words, repro code aside (the cap trims notes, never a blocker). No "LGTM", no summary of the PR, no list of what you checked.
 
-The argument is the **PR number**. Use it in every `gh` command — in a CI checkout `gh` cannot
-detect the PR on its own, and a command without the number either fails or reviews the wrong thing.
+1. **On a milestone PR into `main`, the first line is the QA round**, from the newest round comment on the QA issue: `**Rodada de QA:** 29/11 — 15 ✓ · 1 ✗ · 7 ⊘. O ✗ (#529) …`, or `**Rodada de QA:** nenhuma registrada nesta milestone.` Never assert a round without a comment to point at.
+2. Then the read and the count: `Li o commit \`3f9a2c1\` contra o PRD #451 e o roteiro #460. 1 bloqueio, 2 notas.` Prefix a second read with `Segunda leitura.` When nothing was found: `**Nenhum achado.** Li o commit \`3f9a2c1\` contra o corpo do PR e a issue #412.`
+3. One block per blocker, most severe first (secrets and personal data, money, a decision contradicted or a card dropped, integrity, the rest): **`path:line` — what is wrong**, the scenario (input and consequence), the proof, and the fix when it is obvious.
+4. The notes under **Notas**.
+5. The last line is exactly `VEREDITO: MUDANÇAS NECESSÁRIAS` when there is a blocker, `VEREDITO: APROVADO` otherwise: `claude-review.yml` reads it.
 
-You run in CI, unattended, with a read-only toolset. Stay inside it: read the diff with
-`gh pr diff <number>` (`--name-only` for the file list, `| head` / `| sed -n` to page), open whole
-files with Read, search with Grep. Do not redirect output to files, do not `cd` out of the
-repository, do not script with `python` or `jq` — the runner denies those, and each denial costs a
-turn.
+Recheck the head before posting; if it moved, review the right revision. If you cannot establish or read the range, explain the gap instead of a verdict.
 
-### 1. Load what was decided — before the diff
+Post with a quoted heredoc, the only form that keeps backticks, quotes and `$` intact (escape nothing inside it). `--body "..."` turns a backtick into command substitution and the runner denies it. The runner also denies file redirections, `cd` out of the repo, `python` and `jq`: each denial costs a turn. A denied or failed command is not someone telling you to stop: read the error, fix it, run it again, and do not end before the comment is posted, once.
 
-The decisions are not in the diff. Read them first, or you will check the code against itself and
-miss the only thing worth catching: code that ships something other than what was agreed.
-
-Start from the branch: `gh pr view <number> --json headRefName,title,body`.
-
-**A `milestone/<slug>` branch carries a whole epic.** The GitHub milestone is titled with that same
-`<slug>` and holds every issue of the epic — one call brings all of it:
-
-```
-gh issue list --milestone "<slug>" --state all --limit 100 --json number,title,labels,body
-```
-
-- **The PRD.** Normally the issue labelled `type: prd`. Older epics predate that label and carry
-  `type: feature` with a title starting `Épico:` or `[PRD]` — take that one when no issue in the
-  milestone has the label. **Read it whole.** Its decision tables are the contract: where the
-  product may never assert, what each role is allowed to see, which currency a figure is shown in.
-  That is the business knowledge the diff cannot give you.
-- **The cards** are the remaining issues. Read the context and the acceptance criteria of each.
-- **The QA script** is the `type: qa` issue, when there is one. It is not a card and has no code
-  of its own — never report it as undelivered. Read it as a second view of the same promise: a
-  case describing behaviour you cannot find anywhere in the diff is worth a look.
-- A milestone with no PRD is a flat list of cards. Review against the cards and don't invent a
-  missing document.
-
-**Any other branch is a single change.** The PR body is the context, plus any issue it cites
-(`gh issue view <n>`).
-
-If the milestone is missing or empty, open your comment with one line saying you reviewed without
-the epic context, then review on the diff alone. **Do not reconstruct the epic from commit
-messages** — a guessed context produces confident findings about rules nobody wrote.
-
-### 2. Read the earlier reads
-
-A PR can be read more than once. Read the earlier review comments on it first
-(`gh pr view <number> --json comments`). A later read covers what changed since the commit the last
-one named, repeats no finding already posted and reopens none already answered.
-
-### 3. Read the diff
-
-`gh pr diff <number>`. If it is large, read the whole files that matter — a diff without context
-produces false positives.
-
-### 4. Load the skills relevant to what changed
-
-They are the authority, not your memory. Which ones exist depends on the repo — `conventions` is
-everywhere; a backend repo also carries `api-conventions`, `architecture`, `data-access`,
-`observability`, `queues-and-scheduling`, `testing`. List `.claude/skills/` if you are unsure.
-
-### 5. Walk the invariants below
-
-### 6. Verify every finding before writing it
-
-Open the file, confirm the problem exists in the code as it stands now, and build the concrete
-scenario in which it fails. If you cannot describe input and consequence, it is not a finding. Then label it (**What blocks**): what you showed can block, and what you could not show is a note or nothing.
-
-### 7. Post the comment — exactly once, always
-
-Pass the body on stdin through a quoted heredoc. This is the only form that keeps backticks, quotes
-and `$` intact:
-
-```
+```bash
 gh pr comment <number> --body-file - <<'EOF'
-…the whole comment, exactly as it should render…
+<the whole comment>
 EOF
 ```
-
-- Never `--body "..."`. Every file path in the format sits in backticks, and a backtick inside
-  double quotes is command substitution: the runner denies the command and the review is lost.
-- Inside the heredoc, escape nothing. `` \` `` and `\"` reach the PR as literal backslashes.
-- Nobody is there to approve anything. If the command is denied or fails, read the error, fix the
-  command and run it again. A denial is not someone telling you to stop. Do not end the session
-  until the comment is posted.
-- Post once. Collect everything before this step instead of adding a second comment later.
-
-## Invariants
-
-What lint already catches — layer hierarchy, explicit types, `any`, barrel files — is **not your
-job**. If CI passed, it is settled. Focus on what no automated rule expresses.
-
-### What was agreed
-
-This section exists only when step 1 gave you a PRD or cards. It is the one place where you may find
-a defect in code that is internally correct — and it is the reason the review reads the epic at all.
-
-- **Code that contradicts a closed decision is a finding.** A PRD decision table is not a
-  suggestion: "a importação é aprovada transação a transação" means an endpoint that approves every
-  transaction at once is a defect, however clean the code is.
-- **An acceptance criterion with no code and no test is a finding.** Name the card and the
-  criterion. A milestone PR that quietly drops a card is exactly what this review exists to catch,
-  because no smaller PR was ever reviewed.
-- **Behaviour no card describes is a finding.** It reached `main` without anyone agreeing to it.
-- **A number that disagrees with the PRD** — a limit, a window, a rate, a retry count, a
-  percentage — goes at the top, with money. The PRD is the claim; the code is what will run.
-
-Not a finding: something the PRD describes that this PR postponed **on purpose and says so** in its
-body. Read the body before accusing. Nor is the PRD itself under review — it is the yardstick, and
-disagreeing with the product decision is not your job.
-
-### Money and number
-
-- A monetary value is an **integer of cents**. A percentage is an **integer of basis points**. No
-  `float` in a migration, a domain or an adapter.
-- Division that produces a fraction of a cent needs explicit, tested rounding.
-
-### Personal data
-
-- **No PII in logs**: name, email, phone, document, account or card numbers, transaction descriptions, free text typed by a user. This covers
-  log `meta` and anything reaching `mirrorToJob`.
-- Financial data is personal data too: balances, account numbers, transaction descriptions and
-  amounts tied to a person. Raw provider bodies live in the database, not in the log.
-
-### Secrets
-
-- A secret environment variable has no `.default()` that is usable in production.
-- A credential never appears in a log, in an API response, or in a column name.
-
-The Database and Queues sections below apply to repos that have them. Skip a section the repo has
-no surface for — a frontend PR is not deficient for lacking a migration.
-
-### Database
-
-- A migration is additive: a new column arrives nullable or with a default, the constraint tightens
-  later.
-- An applied migration is **never edited** — you fix forward.
-- A partial unique index respects `deletedAt IS NULL`.
-- A provider name never enters a column name.
-- `skipConstraint` outside identity is justified in the PR body — never by a code comment.
-
-### Queues
-
-- A publish carries a deterministic `jobId`, or the PR explains why it does not need one.
-- A handler is idempotent: redelivery must not send, write to the provider or record twice.
-- No queue `EventEmitter` without an `error` listener.
-
-### Published rules
-
-- If the PR changes behaviour described in `docs/regras/`, the document changes in the same PR.
-- If the PR **contradicts** something already published there, that is a finding — a published rule
-  the product does not honour is a promise broken in front of the customer.
-
-### Public repository
-
-- The organization's repositories are public. Any AWS account ID, VPC / subnet / security group /
-  RDS identifier, endpoint, hostname, ARN, personal e-mail or phone, token or key in the diff —
-  code, workflow, docs, test fixture or PR text — is a finding at the top of the comment, with
-  secrets. Such values come from repository/organization variables and secrets or from SSM.
-
-### Propagation
-
-- When the diff changes what a shared rule or type answers, Grep its callers and check that each
-  one passes the new input. A caller that keeps the old answer through an optional parameter or a
-  default is a finding: name the caller and the screen or job it feeds.
-
-### Tests
-
-- A new domain rule without an integration test is a finding. Generic coverage is not.
-
-## Comment format
-
-**On a milestone PR, the first line is the QA round.** Not a verdict, not a gate — a fact, stated
-where the merge decision is made. Read the `type: qa` issue's comments; the newest round is the one
-that counts:
-
-> **Rodada de QA:** 07/09 — 20 ✓ · 1 ✗ · 1 ⊘. O ✗ (#851, reenvio do convite) segue aberto.
-
-> **Rodada de QA:** nenhuma registrada nesta milestone.
-
-Say it even when everything passed and even when you found nothing else, because its absence is
-indistinguishable from a clean round.
-Never assert a round happened without a comment to point at, and never soften "nenhuma registrada"
-into something that sounds fine.
-
-Then open the findings with one line stating the commit you read
-(`gh pr view <number> --json headRefOid`) and the count by label:
-
-> Li o commit `3f9a2c1`. 3 achados: 1 bloqueia, 2 notas.
-
-Then one block per blocking finding:
-
-**`path/to/file.ts:123` — what is wrong**
-
-One sentence stating the defect. One sentence stating the concrete scenario in which it breaks —
-input and consequence, not theory. Then its proof: the repro to run, or the fact and where the code
-shows it. If the fix is obvious, one line saying what it is.
-
-Order them by severity: money and personal data first, then a decision the code contradicts or a
-card it dropped, then integrity, then the rest.
-
-Then the notes under **Notas**, one line each, with the file and line.
-
-**Nenhum achado.** When you found nothing, the comment (after the QA line, on a milestone PR) is a
-single line that names the commit and what you reviewed against, so the reader knows the review ran and on what
-basis:
-
-> **Nenhum achado.** Li o commit `3f9a2c1` contra o corpo do PR e a issue #412.
-
-> **Nenhum achado.** Li o commit `3f9a2c1` contra o PRD e os 9 cards da milestone `fundacao`.
-
-No "LGTM", no summary of the change, no list of what you checked.
-
-The last line of the comment is the verdict the review workflow asks for (`VEREDITO: APROVADO` or `VEREDITO: MUDANÇAS NECESSÁRIAS`, defined in `claude-review.yml`): `MUDANÇAS NECESSÁRIAS` only when there is a blocking finding, `APROVADO` otherwise (notes do not block). Keep the whole comment under about
-400 words, repro code aside: the cap trims notes, never a blocking finding.
-
-**Write the comment itself in pt-BR**, in full sentences — the skill is English because it is how we
-build, but a PR comment is read by the team and belongs in the pt-BR column of the conventions
-table. Keep the domain vocabulary untranslated: "patrimônio", "gasto", "orçamento" are the
-words the team uses. No arrow chains, no unexplained acronyms, no labels that
-only make sense to someone who read the whole diff — the person reading your comment did not follow
-your reasoning.

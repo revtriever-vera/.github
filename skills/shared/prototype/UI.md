@@ -1,6 +1,6 @@
 # UI Prototype
 
-Generate **several radically different UI variations** on a single route, switchable from a floating bottom bar. The user flips between variants in the browser, picks one (or steals bits from each), then throws the rest away.
+A single prototype can settle a specific interaction. Show it in its real page when possible and skip the variant switcher. For an open design choice, use the comparison below so the person can try distinct directions under the same conditions. Keep both kinds read-only and on the throwaway branch described in [SKILL.md](SKILL.md).
 
 If the question is about logic/state rather than what something looks like, this is the wrong branch. Use [LOGIC.md](LOGIC.md).
 
@@ -33,15 +33,9 @@ In both sub-shapes the floating bottom bar is identical.
 
 ## Process
 
-### 1. State the question and pick N
+### 1. Choose what to compare
 
-Default to **3 variants**. More than 5 stops being radically different and starts being noise, so cap there.
-
-Write down the plan in one line, in the prototype's location or a top-of-file comment:
-
-> "Three variants of the settings page, switchable via `?variant=`, on the existing `/settings` route."
-
-This works whether the user is here to push back or not.
+Include a variant only if it could change the decision. Real navigation, data density and competing actions often expose trade-offs that disappear in a mockup.
 
 ### 2. Generate radically different variants
 
@@ -49,6 +43,7 @@ Draft each variant. Hold each one to:
 
 - The page's purpose and the data it has access to.
 - The project's component library / styling system (TailwindCSS, shadcn, MUI, plain CSS, whatever).
+- Every visible word in **pt-BR**, using the domain words of the `conventions` glossary.
 - A clear exported component name, e.g. `VariantA`, `VariantB`, `VariantC`.
 
 Variants must be **structurally different**: different layout, different information hierarchy, different primary affordance, not just different colours. Three slightly-tweaked card grids isn't a UI prototype, it's wallpaper. If two drafts come out too similar, redo one with explicit "do not use a card grid" guidance.
@@ -87,7 +82,7 @@ Behaviour:
 - Clicking an arrow updates the URL search param (use the framework's router, e.g. `router.replace` on Next, `navigate` on React Router, etc) so the variant is shareable and reload-stable.
 - Keyboard: `←` and `→` arrow keys also cycle. Don't intercept arrow keys when an `<input>`, `<textarea>`, or `[contenteditable]` is focused.
 - Visually distinct from the page (e.g. high-contrast pill, subtle shadow) so it's obviously not part of the design being evaluated.
-- Hidden in production builds: gate on `process.env.NODE_ENV !== 'production'` or an equivalent check, so a stray prototype merge can't ship the bar to users.
+- Keep the switcher strictly on the `prototype/<slug>` branch (which never opens a PR into `main` or a milestone), and gate it on `process.env.NODE_ENV !== 'production'` as defense in depth.
 
 Put the switcher in a single shared component so both sub-shapes can reuse it. Locate it wherever shared UI lives in the project.
 
@@ -97,16 +92,11 @@ Surface the URL (and the `?variant=` keys). The user will flip through whenever 
 
 ### 6. Capture the answer and clean up
 
-Once a variant has won, capture the answer (which variant and why), then capture the prototype the way the [SKILL](SKILL.md) describes. Fold the winner into the real code and move the rest onto the throwaway branch, not into main:
-
-- **Sub-shape A**: fold the winner into the existing page; drop the losing variants and the switcher from main.
-- **Sub-shape B**: promote the winning variant to a real route; drop the throwaway route and the switcher from main.
-
-The full set of variants is the primary source, so it lands on the throwaway branch, not the bin, since variant components and the switcher left in the main branch rot fast and confuse the next reader.
+Once a variant has won, record the answer (which variant, which pieces, and why) in the existing issue or handoff, keep the full set of variants and the switcher on the throwaway `prototype/<slug>` branch as a primary source, and remove the worktree, the way [SKILL.md](SKILL.md) describes. Never merge the prototype branch or promote a variant into `main` or a milestone: the real build starts fresh on a normal branch under the working contract, implementing the validated design properly.
 
 ## Anti-patterns
 
 - **Variants that differ only in colour or copy.** That's a tweak, not a prototype. Real variants disagree about structure.
 - **Sharing too much code between variants.** A shared `<Header>` is fine; a shared `<Layout>` defeats the point. Each variant should be free to throw out the layout.
 - **Wiring variants to real mutations.** Read-only prototypes are fine. If a variant needs to mutate, point it at a stub: the question is "what should this look like", not "does the backend work".
-- **Promoting the prototype directly to production.** The variant code was written under prototype constraints (no tests, minimal error handling). Rewrite it properly when you fold it in.
+- **Promoting prototype code into production.** The variants were written under prototype constraints (no tests, minimal error handling). Carry forward only the validated decision and rewrite the real implementation cleanly under the working contract.

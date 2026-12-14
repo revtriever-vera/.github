@@ -1,133 +1,60 @@
 ---
 name: qa-run
-description: >
-  Executes a milestone's QA handoff script on the local machine — brings the app up, walks every
-  case in the browser and the CLI, and reports the round on the QA issue. Use when a milestone is
-  finished and the team asks for the manual validation round. Triggers on: "rodar QA", "QA da
-  milestone", "validação manual", "handoff de QA", "rodar os casos de teste".
-argument-hint: "[milestone-slug]"
+description: Run a milestone's QA script on the local machine and report the round on the QA issue, when a milestone is finished or the person asks for the QA round.
+argument-hint: "[QA issue or milestone]"
 effort: high
 ---
 
-# QA run — Vera
+# QA run
 
-You execute a script somebody else wrote. That is the whole job, and the discipline is the point.
+You execute a script somebody else wrote, against code you did not write, by the epic's GO or the person's request. A round is worth what its honesty is worth: one that says "22 ✓" because the agent nudged the seed, retried until it worked and called an ambiguous screen a pass is worse than none, because the milestone ships believing it was validated.
 
-A QA round is worth what its honesty is worth. A round that says "22 ✓" because the agent nudged
-the seed, retried until it worked and called an ambiguous screen a pass is worse than no round at
-all — the milestone ships believing it was validated.
-
-## The rules that govern everything
-
-**Run what is written.** You do not invent cases, and you do not skip one because a unit test seems
-to cover it. If the script is wrong or incomplete, that goes in the report, at the end — you still
-run what is there.
-
-**Do not fix.** You are testing code you did not write and must not want to succeed. If you diagnose
-the cause while investigating a failure, that diagnosis belongs in the bug you open, not in a
-commit. A tester with a stake in the result stops being a tester.
-
-**Three outcomes, never two.** `✓ passou`, `✗ falhou`, `⊘ bloqueado`. Blocked is for a case you
-could not run through no fault of the code — a provider sandbox token missing from `.env`, a test account not yet
-enabled, a sandbox that is down. **Blocked is never a
-pass and never a bug.** Collapsing it into either is the most common way a QA round lies.
-
-**One retry, then it failed.** Flakiness is a finding. If a case passes on the second attempt, it
-failed — record both attempts in the report and say so.
+- **Run what is written.** Do not invent cases, and do not skip one because a unit test seems to cover it. A wrong or incomplete script goes in the report; you still run what is there. With no QA issue, stop and say so: a round against cases you wrote proves you agree with yourself.
+- **Report, do not fix.** A tester with a stake in the result stops being a tester. A diagnosis you reach belongs in the bug you open, not in a commit.
+- **Local, sandbox and test accounts only**, with any outbound-send guard of dev left on. A round that touches production, messages a real person or writes into a real provider account is an incident.
 
 ## 1. Load the script
 
-The argument is the milestone slug. One call brings the whole epic:
+The epic's issues live in `revtriever-vera/vera`, grouped by a milestone titled with the epic's name:
 
 ```
-gh issue list --milestone "<slug>" --state all --limit 100 --json number,title,labels,body
+gh issue list -R revtriever-vera/vera --milestone "<milestone>" --state all --limit 100 --json number,title,labels,body
 ```
 
-The issue labelled `type: qa` is the script. Read it whole: environment setup, external
-preconditions, the cases, and what is explicitly out of scope.
-
-Read the `type: prd` issue too. You are not reviewing against it, but the cases will use domain
-words — _patrimônio_, _gasto_, _orçamento_, _moeda base_ — and the
-PRD is where they mean something.
-
-If there is no `type: qa` issue, stop and say so. Do not write a script yourself: a round against
-cases you invented proves that you agree with yourself.
+The script is the issue titled `QA · <épico>…`; read it whole (setup, external preconditions, cases, what is out of the script). Read the PRD (the issue titled `… (épico)`) too: the cases use domain words, and the PRD is where they mean something.
 
 ## 2. Bring the environment up
 
-The script's "Preparo do ambiente" is authoritative. What follows is what it does not repeat,
-because it is true of every round and has cost real hours.
+The script's "Preparo do ambiente" is authoritative. What it does not repeat, because it holds for every round and has cost real hours:
 
-**Check out the milestone branch — in a worktree, not by switching `main`.** Worktrees live at
-`<repo>-wt/<nome-curto>`, and a copy carries no `node_modules` and no `.env`. Most epics span two
-repos: bring both branches up (`vera-api` and `vera-fe`), and point the FE at the local
-API.
-
-**Change the port when you copy the `.env`.** Two apps on the same port fail in a way that looks
-like a broken feature.
-
-**Change `BULL_PREFIX` too — this one is silent.** Redis is a single local cluster shared by every
-worktree. With the default prefix, an app from another session consumes the jobs your round
-produces and yours logs `no handler`. Every queue-driven case then fails for a reason that has
-nothing to do with the milestone. Set a prefix unique to this round before you start.
-
-**Postgres is also shared.** A migration from another branch blocks `migrate:latest` and `codegen`
-brings back tables that do not belong to this epic. If migrations refuse to apply, say so and stop
-— do not delete anyone's migration to get moving.
-
-**Confirm every external precondition before the first case**, using the check the script gives.
-A precondition that is not met turns specific cases into `⊘ bloqueado` — decide that now, at the
-start, not halfway through when it looks like a bug.
-
-**Safety, non-negotiable.** Local only, provider sandboxes and test accounts only, and any outbound-send guard configured for dev stays
-on. Never point a round at production, and never touch a production connection. A QA round that
-messages a real person or writes into a real provider account is an incident.
+- **A fresh worktree per repo** on the integrated `milestone/<slug>` revision, never a switch of the main clone. A worktree has no `node_modules` and no `.env`. Most epics span both repos: bring up `vera-api` and `vera-fe`, and point the front at the local API.
+- **Change the port and `BULL_PREFIX` when you copy the `.env`.** Two apps on one port fail like a broken feature. Redis is one local cluster shared by every worktree, and `npm run tick` follows the prefix too: with the default one, another session's app consumes the jobs your round produces and every queue case fails for a reason outside the milestone.
+- **Postgres is shared.** A migration from another branch blocks `migrate:latest`: say so and stop; never delete anyone's migration to get moving.
+- **Check every external precondition before the first case**, with the check the script gives. One that is not met turns its cases into `⊘` now, at the start, not halfway through when it looks like a bug.
 
 ## 3. Walk the cases
 
-In order, one at a time, from the state the setup left. Announce each case before running it and
-report the outcome as you go — a round is long, and a silent agent that surfaces 22 results at the
-end gives the person watching no chance to stop you.
+In order, one at a time, announcing each and its outcome as you go, so the person watching can stop you.
 
-**Screens: drive Chrome.** Load the `claude-in-chrome` skill first, open your own tab rather than
-reusing the user's, and never click something that raises a browser dialog — it freezes the
-extension and ends the round.
+- **Screens:** drive the browser through its skill, in a tab of your own; never click something that raises a browser dialog, it freezes the extension.
+- **Behind the screen:** `npm run tick -- <name>` fires a scheduled step instead of waiting for it; Mailpit (`localhost:8027`, with a REST API) shows the email that went out; the structured log ties a run together by `requestId`; the database, read-only, shows the resulting state.
+- **Evidence for every case, pass or fail:** a DOM check or screenshot, the log line with its `requestId`, the Mailpit message, the query result, without secrets or personal data. A pass with no evidence is an opinion.
+- **Judge against what is written.** If the case says `R$ 1.240,00` and the screen says `R$ 1.240`, that is a finding.
 
-**Everything behind the screen: drive the CLI.** That is where much of this product lives.
+Four outcomes, never two:
 
-| To check                            | Use                                                          |
-| ----------------------------------- | ------------------------------------------------------------ |
-| a scheduled step really fires       | `npm run tick -- <name>` instead of waiting for the boundary |
-| a provider callback arrives         | the replay script the repo provides, with a stored fixture   |
-| an email went out, and what it says | Mailpit at `localhost:8027` (also has a REST API)            |
-| what the flow actually did          | the structured log — `requestId` ties the whole run together |
-| the state that resulted             | the database, read-only                                      |
-
-**Evidence for every case, pass or fail.** A screenshot for a screen, the log line with its
-`requestId`, the Mailpit message, the provider's response body. A pass with no evidence is an
-opinion.
-
-**Judge against what is written.** The expectation in the case is the bar — not your sense that the
-screen looks reasonable. If the case says `R$ 1.240,00` and the screen says `R$ 1.240`, that is a
-finding, and the report says what you saw.
+- `✓` the expected result, observed.
+- `✗` a mismatch, including a pass only on the second attempt: flakiness is a finding, so record both attempts.
+- `⊘` a missing precondition, named (a sandbox credential, a test account). Neither a pass nor a bug: collapsing it into either is the most common way a round lies.
+- `não verificado` skipped or only partly exercised: say what is still unproved and why.
 
 ## 4. Report
 
-**A comment on the QA issue**, one per round, in pt-BR:
+One comment per round on the QA issue, in pt-BR:
 
-- A first line with the count: `Rodada 07/09 — 20 ✓ · 1 ✗ · 1 ⊘`, and the branches and commits you
-  ran, so the round can be tied to a state of the code.
-- A table: case, outcome, one line.
-- Then a block per `✗` and per `⊘`: what you did, what you expected, what happened, the evidence,
-  and — for a blocked one — the precondition that was missing.
+- First line: `Rodada DD/MM — X ✓ · Y ✗ · Z ⊘ · N não verificados`, with the branches and commits you ran, so the round ties to a state of the code. A rerun keeps its evidence tied to the revisions it tested.
+- A table: case, outcome, one line. Then, per `✗` and `⊘`, what you did, expected and saw, the evidence or the missing precondition.
+- Which gaps affect the release, and which only the activation of a feature that stays off, so whoever ships the Epic can decide.
+- Last, what the script itself is missing: ambiguous cases, a step that no longer matches the interface, behavior that works and no case covers. This is the only place for cases nobody wrote.
 
-**A `type: bug` issue per failure**, in the same milestone, filled as the bug template asks: what
-happens, what should happen, how to reproduce (the case's own steps, they are already a repro),
-`requestId`, environment `local`, severity, and impact. Link the QA issue and the card the
-behaviour came from. **Never open a bug for a blocked case** — a missing precondition is not a
-defect, and a board full of them teaches everyone to ignore the label.
-
-**Close the report with what the script itself is missing.** Cases that were ambiguous, a step that
-no longer matches the interface, behaviour you saw working that no case covers. That paragraph is
-how the script gets better for the next epic — and it is the only place where you are allowed to
-talk about cases nobody wrote.
+Per `✗`, one bug issue in the same milestone (label `bug`, the bug template's fields: what happens, what should happen, the case's steps as the repro, the `requestId`, environment `local`, severity, impact), linked to the QA issue and the card the behavior came from. Cases exposing the same defect share one bug. A `⊘` never opens a bug: a board full of them teaches everyone to ignore the label.

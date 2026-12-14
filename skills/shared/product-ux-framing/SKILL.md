@@ -1,13 +1,13 @@
 ---
 name: product-ux-framing
-description: Use when choosing which user problem to solve, shaping a feature whose outcome is unclear, or reviewing whether a proposal addresses the right need.
+description: Frame which user problem to solve and what outcome counts, when shaping a feature or judging whether a proposal meets the right need.
 ---
 
 # Product UX Framing
 
-Find the product decision that is still open. Check the issue, PRD or product owner’s direction for decisions already made. Carry settled scope into planning. If the remaining question is how a person performs an agreed task, use `interaction-design`.
+Find the product decision that is still open. Check the issue, the PRD or the maintainer's direction for decisions already made. Carry settled scope into planning. If the remaining question is how a person performs an agreed task, use `interaction-design`.
 
-Start from a specific occasion. Who was trying to do what, what did they use, and where did it fall short? Distinguish an observed workaround from a prediction about adoption. For example, a request for a dashboard tells you what someone asked for. A report that they export a list every Friday to find overdue follow-ups gives you a task against which to judge the dashboard.
+Start from a specific occasion. Who was trying to do what, what did they use, and where did it fall short? Distinguish an observed workaround from a prediction about adoption. For example, a request for a spending dashboard tells you what someone asked for. A report that they paste the bank statement into a spreadsheet every month to see where the money went gives you a task against which to judge the dashboard.
 
 For a cheap, reversible change, put the intended outcome and a way to check it in the existing card. For a larger bet, compare plausible alternatives, including the current workaround. Identify the assumption most likely to reverse the choice and the cheapest observation that would test it. Show the scope that fits the agreed time or cost.
 

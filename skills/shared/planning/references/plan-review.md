@@ -8,13 +8,13 @@ You are reviewing a plan you did not write, before any code exists. You have the
 
 Check, in this order:
 
-1. **Intent.** Does every decision in the PRD land in a card or in "fora do escopo"? Does any card build something no decision asks for?
-2. **Cold start.** For each card: with only this card and the repo, could you build it without guessing? Name what you would have to guess.
-3. **Order.** Are the blocking edges right? Is there a cycle, a card that could start earlier, or a card blocked by something outside the plan?
-4. **Proof.** Is each acceptance criterion a command that passes or a behavior someone can observe? Does each observable one have a QA case?
-5. **Stops.** Does work that deletes or changes customer data, touches price or billing, messages customers, spends, or needs the owner's sign-off sit on a card of its own, named as such?
-6. **Recovery.** If a card fails halfway, what is left behind? Look at migrations (is there an expand before the contract?) and at the order between the API and the web app, which deploy apart.
-7. **A simpler plan.** Is there a card that could be dropped with the PRD still met? Name it.
+1. **A simpler plan.** What could be cut or merged with the person's problem still solved? Name it.
+2. **Intent.** Does every decision in the PRD land in a card or in "fora do escopo"? Does any card build something no decision asks for?
+3. **Cold start.** For each card: with only this card and the repo, could you build it without guessing? Name what you would have to guess.
+4. **Order.** Are the blocking edges right? Is there a cycle, a card that could start earlier, or a card blocked by something outside the plan?
+5. **Proof.** Is each acceptance criterion a command that passes or a behavior someone can observe? Does each observable one have a QA case?
+6. **Stops.** Does work that deletes or changes real user data, touches price, plan or billing, messages users outside the product's flow, spends, or needs the maintainer's sign-off sit on a card of its own, named as such?
+7. **Recovery.** If a card fails halfway, what is left behind? Look at migrations (is there an expand before the contract?) and at the order between the API and the web app, which deploy apart.
 
 A finding quotes the text and says what an agent would build wrong, or fail to build, because of it. Two labels: **Bloqueia** when the build would go wrong, **Nota** for the rest. Check your claim against the repo before writing it.
 
