@@ -1,101 +1,20 @@
 ---
 name: forms
-description: >
-  Form patterns for vera-fe: react-hook-form + zod with translated messages, schema factories,
-  submit states, masks and accessibility. Use whenever building or changing a form, validation, or
-  handling submit errors. Triggers on: "form", "formulário", "input", "validação", "validation", "zod",
-  "react-hook-form", "useForm", "zodResolver", "submit", "erro de campo", "field error", "máscara", "Field".
+description: Forms in vera-fe: react-hook-form with zod schemas that take t, submit states, API errors, accessible fields and sensitive input. Use when building or changing a form, its validation or its submit handling.
 ---
 
 # Forms — vera-fe
 
-**react-hook-form + `@hookform/resolvers/zod` + zod 3.** Reference implementations:
-`features/auth/components/email-step.tsx` (small form) and `features/settings/components/profile-form.tsx`
-(masks, sections, nullable fields).
+react-hook-form with `@hookform/resolvers/zod` and zod 3. The lint already makes every label, placeholder, hint and `aria-label` a translation key (`i18next/no-literal-string`) and exempts `*.schema.ts` and `*.schemas.ts` from `typedef` on variables, because annotating would collapse `z.infer`. `features/members/lib/use-invite-form.ts` with `schemas/invite.schema.ts` is a complete small form. What the lint cannot judge:
 
-## Schemas are factories that take `t`
-
-Validation messages are user-facing, so they are translation keys like any other text. A schema therefore
-lives in `features/<feature>/schemas/<name>.schema.ts` as a **function of `t`**, and the form memoizes it:
-
-```ts
-export function createEmailSchema(
-  t: TFunction<"auth">,
-): ZodObject<{ email: ZodString }> {
-  return z.object({
-    email: z
-      .string()
-      .trim()
-      .min(1, t("emailRequired"))
-      .email(t("emailInvalid")),
-  });
-}
-export type EmailInput = z.infer<ReturnType<typeof createEmailSchema>>;
-```
-
-```ts
-const schema = useMemo(
-  (): ZodObject<{ email: ZodString }> => createEmailSchema(t),
-  [t],
-);
-const form: UseFormReturn<EmailInput> = useForm<EmailInput>({
-  resolver: zodResolver(schema),
-  mode: "onTouched",
-  defaultValues: { email: "" },
-});
-```
-
-- `*.schema.ts` is exempt from `typedef.variableDeclaration` (annotating would collapse `z.infer`); everything else
-  in the file is still typed.
-- The error keys (`emailRequired`, `profile.errors.name_required`) are added to the every locale's files
-  of the feature's namespace (see `ui-and-styling`).
-- Constants such as regexes and max lengths are named `const`s at the top of the schema file.
-
-## Rules
-
-1. **Mirror the API rules, do not invent new ones.** The API is the authority; the schema states the same limits
-   so the user sees them before submitting (`MAX_LENGTH`, 11-digit CPF, 6-digit code).
-2. **`mode: 'onTouched'`** — validate on blur, revalidate on change. Never shout at an untouched field.
-3. **Normalize before validating.** Masked inputs keep the formatted value in the field and strip it in the schema
-   with `z.preprocess(digitsOnly, ...)`; empty optional values become `null` via `.transform(toNullable)`. Masks
-   (`maskCpf`, `maskCep`, `maskPhoneBr`, `maskUf`) are in `shared/lib/format/input-masks.ts`; the `masked()` helper
-   in `profile-form.tsx` wraps `register` and applies the mask in `onChange`. Convert form values to the API
-   body in a small `toApiInput` function, not inline.
-4. **API errors.** The error code goes through the feature's `lib/*-error-message.ts` (see `data-fetching`) and is
-   shown as a toast (`useToast().show({ tone: 'critical', ... })`), an `Alert`, or `FailureAlert` above the form.
-   `ApiError.fieldIssues()` returns `{ path, message }[]` from `meta.errors` when a field-level mapping is needed
-   (`form.setError(path, ...)`); the message shown to the user must still be a translated one, not the raw API text.
-   On a failed submit, `form.setFocus(...)` the first relevant field.
-5. **Disable submit while pending and say what is happening.** `Button` takes `loading` and sets `aria-busy`;
-   swap the label too (`busy ? t('sendingCode') : t('sendCode')`). `busy` combines `formState.isSubmitting` with
-   every mutation `isPending` on the form.
-6. **A form does not navigate by itself.** It receives `onCodeSent` / `onAuthenticated`-style callbacks; the page
-   decides what comes next.
-7. Submit through `form.handleSubmit(async (input) => { try { await mutation.mutateAsync(...) } catch ... })` and
-   render `<form noValidate>` so the browser does not preempt the zod messages.
-
-## Fields and accessibility
-
-Use `Field` from `@/shared/ui/field` (label bound by id, `aria-invalid`, `aria-describedby`, error with
-`role="alert"`, built-in show/hide for `type="password"`):
-
-```tsx
-<Field
-  label={t("emailLabel")}
-  type="email"
-  placeholder={t("emailPlaceholder")}
-  hint={t("emailHint")}
-  error={form.formState.errors.email?.message}
-  {...form.register("email")}
-/>
-```
-
-Other controls: `OtpInput`, `SelectMenu` (Radix select), `DateField`, `SearchInput`, `TokenField`, `FileDrop`,
-`CopyField`. Every label, placeholder, hint and `aria-label` is a `t()` call — `i18next/no-literal-string` fails the
-build otherwise.
-
-## Sensitive fields
-
-- Codes: `inputMode="numeric"` and `autoComplete="one-time-code"` (`OtpInput`); 6 digits validated by regex.
-- Never log form values, never put them in query params, never persist drafts that touch credentials. (Drafts of
-  non-sensitive content such as the entry message are persisted through the API, not browser storage.)
+- **A schema is a function of `t`** (`createInviteSchema(t)`) in `features/<area>/schemas/<name>.schema.ts`, memoized in the form with `useMemo`, because its messages are text the person reads; the type is `z.infer<ReturnType<typeof create…Schema>>`.
+- **The schema mirrors the API's limits and invents none**: the API is the authority, and the schema only shows the same rule before the round trip; limits are named constants at the top of the file (`MAX_EMAIL_LENGTH`).
+- **`mode: 'onTouched'`**: validate on blur and revalidate on change, so an untouched field never shows an error; `onChange` only where the form must react to every keystroke (the target forms in `features/portfolio/targets/lib/`, whose shares must add up).
+- **Normalize in the schema, convert in a function**: trimming and empty-to-null happen in zod, and the form values become the API body in a small named function (`toFgcBody`), not inline in the submit.
+- **Submit through `form.handleSubmit(async (input) => { try { await mutation.mutateAsync(...) } catch … })`** on a `<form noValidate>`, so the browser's own bubbles do not preempt the translated messages.
+- **On failure, map the code to a translated message** with the feature's `lib/*-error-message.ts` (data-fetching), show it as a toast or an `Alert` above the form, and `form.setFocus` the field the person must fix. `ApiError.fieldIssues()` gives `{ path, message }` from `meta.errors` for `form.setError`, but the message shown is still a translated key, never the API's text.
+- **While pending, block a second submit and say so**: `busy` joins `formState.isSubmitting` with every mutation's `isPending`; `Button loading={busy}` disables it and sets `aria-busy`.
+- **A form does not navigate**: it calls a callback the page passes (`onDone`-style), and the page decides what comes next.
+- **Fields come from `shared/ui`**: `Field` (label bound by id, `aria-invalid`, `aria-describedby`, error with `role="alert"`, reveal toggle for passwords), `MoneyInput`, `DateField`, `SelectMenu`, `SearchInput`, `FileDrop`, `CopyField`, `Switch`; a raw `<input>` loses that wiring.
+- **A one-time code uses `inputMode="numeric"` and `autoComplete="one-time-code"`** (`features/auth/components/totp-code-form.tsx`), so phones offer the code from the SMS or the authenticator.
+- **Form values never go to logs, analytics properties, query params or browser storage** when they touch credentials or money; analytics carries the kind of action (`track('member_invited', { role })`), not what was typed.

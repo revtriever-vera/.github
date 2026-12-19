@@ -1,126 +1,20 @@
 ---
 name: data-fetching
-description: >
-  How vera-fe talks to the API: generated OpenAPI client (openapi-fetch), TanStack Query hooks,
-  query keys, invalidation, problem+json errors and the token refresh flow. Use whenever fetching or
-  mutating data, creating a hook in features/*/api, or handling an API error. Triggers on: "fetch",
-  "api", "query", "mutation", "useQuery", "useMutation", "cache", "invalidate", "erro da api", "loading",
-  "openapi", "api:types", "schema.d.ts", "apiClient", "unwrap", "tipos da api", "refresh token", "ApiError".
+description: How vera-fe talks to the API: the generated client, query and mutation hooks, keys, invalidation, problem+json errors and token refresh. Use when fetching or mutating data, writing a hook in features/*/api, regenerating API types, or handling an API error.
 ---
 
 # Data fetching — vera-fe
 
-## The client is generated, never hand-written
+The lint already keeps `@/shared/lib/api/client` and `fetch` out of everything but `features/*/api`, `features/*/*/api`, `app/providers` and `shared/lib/api` ("Componentes não chamam fetch — use um hook dedicado sobre o cliente da API."), and `QueryProvider` (`app/providers/query-provider.tsx`) sets the defaults: `staleTime` 30 s, queries retried twice only for 5xx and network errors, mutations never retried. What it cannot judge:
 
-`npm run api:types` downloads the OpenAPI document from the running API (`http://localhost:3333/docs-json`)
-and regenerates `src/shared/lib/api/schema.d.ts` with `openapi-typescript`. The file is committed and
-excluded from lint. Run it whenever the API contract changes; a breaking change then fails the typecheck at
-the exact call site. A missing `.describe()` on the API side becomes a wrong type here.
-
-`src/shared/lib/api/client.ts` exports:
-
-- `apiClient` — `openapi-fetch` client typed by `paths`, `baseUrl = env.VITE_API_URL`, `credentials: 'include'`,
-  with an auth middleware (bearer from `tokenStore`; on a 401 it calls `refreshSession()` once, deduplicated,
-  and retries the original request). Auth endpoints that carry their own credentials are never retried.
-- `unwrap(result)` — returns `data` or throws `ApiError`; `unwrapEmpty(result)` for calls with no body.
-  Both report an `api_error` analytics event.
-
-Never redeclare an API type by hand. Derive it in the feature's `types.ts`:
-
-```ts
-export type AccountView =
-  paths["/accounts/{id}"]["get"]["responses"]["200"]["content"]["application/json"];
-export type AccountKind = AccountView["kind"];
-```
-
-## Hooks are the only data access
-
-Every call lives in `features/<feature>/api/` (or `features/<feature>/<sub>/api/`) as a hook. The lint
-allows importing `@/shared/lib/api/client` and calling `fetch` only in those folders, in
-`src/app/providers/**` and in `src/shared/lib/api/**`. Anywhere else it is an error
-(`Só app/providers e módulos de dados podem importar o cliente da API`).
-
-File naming: `use-<thing>.query.ts`, `use-<thing>.queries.ts` (several related), `use-<thing>.mutation.ts`,
-`use-<thing>.mutations.ts`, and `<feature>-keys.ts`. Example (`features/accounts/api/use-account.query.ts`):
-
-```ts
-export function useAccount(id: string): UseQueryResult<AccountView> {
-  return useQuery({
-    queryKey: accountsKeys.detail(id),
-    queryFn: async ({ signal }): Promise<AccountView> =>
-      unwrap(
-        await apiClient.GET("/accounts/{id}", {
-          params: { path: { id } },
-          signal,
-        }),
-      ),
-  });
-}
-```
-
-Always pass `signal`, annotate the hook's return type, and wrap with `unwrap`. Polling is a `refetchInterval`
-callback on the query data (an import status hook polls every 2.5 s while `status === 'pending'`).
-
-## Query keys
-
-One factory per feature, in `api/<feature>-keys.ts`, with an explicit tuple type (the file is annotated; keys
-are consumed as `readonly [...]`):
-
-```ts
-export const accountsKeys: {
-  all: readonly ["accounts"];
-  detail: (id: string) => readonly ["accounts", "detail", string];
-} = {
-  all: ["accounts"] as const,
-  detail: (id: string): readonly ["accounts", "detail", string] =>
-    [...accountsKeys.all, "detail", id] as const,
-};
-```
-
-Never inline a raw array at a call site. Anything that changes the result goes into the key.
-
-## Mutations and invalidation
-
-- Share the `onSuccess` of a family of mutations with a private generic hook, as an `useInvalidatingAccount`
-  (invalidates `detail()` and the list) or a profile mutation (writes the response with
-  `queryClient.setQueryData`) does.
-- Invalidate the narrowest key that could have changed. When the caller must see fresh data once the mutation
-  resolves, `await Promise.all([queryClient.invalidateQueries(...), ...])` inside an async `onSuccess`.
-- No optimistic updates in the codebase today. Keep it that way for anything touching money (balances,
-  transactions, budgets): show real state or nothing.
-- The mutation's outcome is surfaced by the caller (toast via `useToast`, inline `Alert`/`FailureAlert`).
-
-## Errors: the API speaks problem+json, the UI speaks i18n
-
-`unwrap` turns a failure into `ApiError` (`shared/lib/api/api-error.ts`) whose `problem` is
-`{ type, title, status, detail, requestId, meta? }`.
-
-- **`problem.type` IS the error code** (`auth.invalid_code`, `import.invalid_file`, `validation_failed`). There
-  is no separate `code` field. `detail` is technical English for logs/support — it is not UI copy.
-- The frontend owns `code -> translated message`. The pattern is a `lib/<feature>-error-message.ts` with a
-  lookup table typed against the namespace and a generic fallback (`features/auth/lib/auth-error-message.ts`):
-
-```ts
-const ERROR_KEYS: Readonly<Record<string, AuthKey>> = {
-    'auth.invalid_code': 'errorInvalidCode',
-    validation_failed: 'errorValidationFailed'
-};
-export function authErrorMessage(t: TFunction<'auth'>, error: Error): string { ... }
-```
-
-An unknown code, or a non-`ApiError` (network failure), falls back to the namespace's generic key
-(`errorGeneric`, `errors.generic`). When the API itself returns i18n keys (`titleKey`, `whyKey`), `translateApiKey` only translates keys that exist in the pt-BR dictionary and returns
-anything else untouched. See `ui-and-styling` for where the dictionaries live.
-
-- Add the new code's key to every locale's files in the same PR (the parity spec fails otherwise) and a
-  test case to the `*-error-message.spec.ts`.
-- `ApiError.fieldIssues()` extracts `meta.errors` (path + message) for field-level mapping; see `forms`.
-- `FailureAlert` (`shared/ui`) renders `problem.detail`, and the `requestId` for 5xx only. Today it is used
-  for generic load/toggle failures; prefer a translated message for anything the user is expected to act on.
-- `429` is handled where it matters, with its own toast, never as a generic failure.
-
-## Defaults
-
-`QueryProvider` (`app/providers/query-provider.tsx`): `staleTime` 30 s, queries retry up to 2 times only for
-5xx/network (never for an `ApiError` below 500), mutations never retry. Tests build their own `QueryClient`
-with `retry: false`. Loading states use the skeletons in `shared/ui` (`skeleton-form`, `skeleton-table`).
+- **API types are generated, never written.** `npm run api:types` regenerates `src/shared/lib/api/schema.d.ts` from the `openapi.json` that `npm run openapi:dump` writes in `vera-api`; run it in the same cycle as the API change and commit the file, so a breaking change fails the typecheck at the call site. A feature's `types.ts` derives from `paths` (`paths['/members']['get']['responses']['200']['content']['application/json']`), never redeclares a shape.
+- **One hook per call**, in `use-<thing>.query.ts`, `use-<thing>.mutation.ts` or, for several related mutations, `use-<thing>.mutations.ts`, with an annotated return type, the query's `signal` passed to the client and the result wrapped in `unwrap` (or `unwrapEmpty`), which turns a failure into `ApiError`. `features/assistant/api/use-turn.query.ts` is a complete example.
+- **Keys come from the feature's factory** (`api/<feature>-keys.ts`, typed tuples), never an inline array, and everything that changes the result is in the key.
+- **After a mutation, invalidate the narrowest keys that could have changed**, awaiting them in `onSuccess` when the caller must see fresh data; a family of mutations shares one helper (`invalidatePortfolio`), and a response that is the new state goes in with `setQueryData`.
+- **No optimistic updates on anything touching money**: show the server's state or a skeleton, never a guess.
+- **Polling is a `refetchInterval` function that returns `false` once the data settles** (`use-turn.query.ts`), never an interval that keeps running.
+- **`problem.type` is the error code; `detail` is technical English, not UI copy.** A feature maps codes to keys in `lib/<feature>-error-message.ts` (`features/auth/lib/auth-error-message.ts`) with a generic fallback for unknown codes and non-`ApiError` failures; a new code adds its key in both locales and a case to that file's spec.
+- **`FailureAlert` shows `detail`, and the `requestId` only for 5xx**; use it for generic load failures and a translated message for anything the person is expected to act on.
+- **402 and 429 reach the UI through `setProblemListener`** (wired in `app/providers/billing-provider.tsx`); do not also handle them as a generic failure in the screen.
+- **The client renews the session on a 401 once, deduplicated, and retries**; an auth endpoint that carries its own credential goes in `OWN_CREDENTIAL_PATHS` (`shared/lib/api/client.ts`), otherwise its 401 (a wrong code, a bad token) triggers a session refresh and replays the request.
+- **Loading uses the skeletons in `shared/ui`** shaped like the content, not a spinner over a blank page.
