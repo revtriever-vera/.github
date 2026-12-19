@@ -1,83 +1,16 @@
 ---
 name: api-conventions
-description: >
-  DTO validation with zod, mandatory OpenAPI documentation, thin controllers and the error contract
-  for the NestJS repositories. Use when creating DTOs or endpoints, documenting an API, or handling
-  errors. For language, typing, lint and git rules see the conventions skill. Triggers on: "DTO",
-  "validation", "zod", "swagger", "openapi", "controller", "error", "exception", "problem+json".
+description: vera-api endpoints: zod DTOs, OpenAPI decorators, thin controllers and the problem+json error contract. Use when creating or changing an endpoint, DTO or error.
 ---
 
-# API conventions — NestJS repositories
+# API conventions — vera-api
 
-Complements the org-wide `conventions` skill, which owns language, typing, lint and git. Everything
-here is specific to the NestJS side and is not synced to the frontend.
+No lint or spec checks that an endpoint is documented or that a controller stays thin, so these rules hold by review. Language, typing and git are in `conventions`.
 
-## Validation & DTOs — zod everywhere
-
-One validation library for the whole system: **zod** (config already uses it).
-
-- HTTP input: zod schema per endpoint (`create-company.schema.ts` in the module's `validation/`),
-  wired via nestjs-zod pipe. The inferred type IS the DTO — no class-validator, no duplicated
-  interfaces.
-- Queue payloads and provider callbacks: same pattern — parse at the boundary, trust types inside.
-- Rule: **parse, don't validate** — after the boundary, data is typed and never re-checked.
-
-## API documentation (mandatory per endpoint)
-
-Zod is the single source of truth for docs — schemas carry `.describe()` on EVERY field, and the
-custom decorators in `core/http` render them into OpenAPI (no `patchNestJsSwagger` — it breaks with
-@nestjs/swagger v11; `zodToOpenAPI` only):
-
-- `@ApiTags('<module>')` on every controller; `@ApiOperation({ summary, description })` on every
-  endpoint — description says what happens, not just what it is.
-- Request: `@ApiZodBody(schema)` for bodies, `@ApiZodQuery(schema)` for query params (renders each
-  param individually with description/required).
-- Response: `@ApiZodResponse({ status, description, schema })` — response schemas live in the
-  module's `validation/` next to the request schemas; paginated responses compose
-  `pageSchemaOf(itemSchema)` from `shared/pagination`.
-- Errors: `@ApiProblemResponse({ status, description, example? })` for every AppError the endpoint
-  can throw — with a realistic example (real code, realistic ids). 400 zod is documented on every
-  validated endpoint.
-- An endpoint without these decorators does not pass review — undocumented API is unfinished API.
-
-The frontend's types are generated from this OpenAPI document (`openapi-typescript` against
-`/docs-json`). A missing `.describe()` or a wrong response schema does not stay a documentation
-problem — it becomes a wrong type in the client.
-
-## Controllers stay thin
-
-A controller receives, delegates and serializes. Any shape conversion beyond that (schema
-introspection, DTO assembly from multiple sources, formatting) belongs to a mapper in the module's
-`services/` — testable in isolation, reusable by other entry points (queue consumers, scripts).
-
-## Error contract
-
-**Errors carry a code, never UI text.** An `AppError` has `code`, `status`, `meta` and `cause` — no
-human message anywhere in the backend. Vera ships in pt-BR and en from day one: there is no `ErrorMessageRegistry`/per-module message
-catalog mapping `code` → pt-BR text — the backend never picks a language for the end user. The FRONTEND owns the `code` → translated message mapping (i18next key per code),
-resolved with the same locale precedence as everything else in the UI: user → company → browser,
-fallback pt-BR. Consequences:
-
-- Logs, internal flow AND the HTTP response always carry the CODE — Grafana queries and the
-  frontend's lookup both stay language-independent.
-- A `code` with no translated key in the frontend falls back to a generic message there — the gap
-  surfaces in the FE, not by the backend guessing a language.
-- Domain errors are typed classes (`EmailAlreadyInUseError`) thrown by services/applications;
-  a single global exception filter maps them to HTTP. Controllers never try/catch business errors.
-
-Rules:
-
-- HTTP errors: **problem+json shape** — `{ type, title, status, detail, requestId, meta? }`.
-  `requestId` ALWAYS present (support can find the Loki
-  trail from a screenshot). `type` IS the error code (`connections.connection_not_found`) — the stable,
-  language-independent identifier the frontend translates; there is no separate `code` field; `detail` is a TECHNICAL
-  description in English (for logs/support/API consumers), never UI copy — nobody renders `detail`
-  to the end user.
-- Never leak internals: stack traces, SQL, provider raw errors go to logs — the response gets the
-  problem+json. `meta` is serialized into the response, so a provider's raw error body must never
-  be put there.
-- Expected business outcomes ("invite already accepted") are NOT exceptions when they're a normal
-  branch — return a result; throw only for violated expectations.
-- `locale` lives in `AppContext` (resolved user → company → `Accept-Language`, fallback pt-BR) for
-  what the backend DOES localize — e-mail templates picked by locale — never for translating an
-  error response.
+- **Zod is the only validation**: one schema per boundary in the module's `validation/` (HTTP body and query, queue payloads, provider callbacks), wired through `nestjs-zod`; the inferred type is the DTO. Parse once at the boundary and trust the type inside.
+- **Every endpoint is documented, because the web app's types are generated from it** (`npm run openapi:dump` writes `openapi.json`, which `vera-fe` turns into its client types): `@ApiTags` on the controller, `@ApiOperation({ summary, description })` saying what happens, `@ApiZodBody`/`@ApiZodQuery` for input, `@ApiZodResponse` for every success, `@ApiProblemResponse` with a realistic example for every `AppError` the endpoint can throw and for the 400 of validation. Every schema field carries `.describe()`; a missing one or a wrong response schema becomes a wrong type in the client, not a doc gap.
+- **A controller receives, delegates and serializes.** Shape conversion beyond that goes to a mapper in `services/`, testable and reusable by queue consumers and scripts. Controllers never `try/catch` a business error: the global `AppErrorFilter` maps it.
+- **An error is a code, never UI text.** `AppError` carries `code`, `status`, `meta` and `cause`; the response is problem+json `{ type, title, status, detail, requestId, meta? }` where `type` is the code (`module.snake_case`), `detail` is technical English, and the web app owns the translated message. `requestId` is always present so support can find the trail from a screenshot.
+- **`meta` is serialized into the response**: ids and enums only, never a stack, SQL or a provider's raw body (those go to the log).
+- **An expected outcome is not an exception**: "invite already accepted" is a branch that returns a result; throw only for a violated expectation.
+- `locale` lives in `AppContext` for what the backend does localize (e-mail templates), never to translate an error.

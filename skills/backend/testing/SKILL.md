@@ -1,75 +1,18 @@
 ---
 name: testing
-description: >
-  Test strategy for vera-api: unit vs integration split, Testcontainers Postgres with
-  template databases, transaction-rollback isolation, factories. Use this skill whenever writing
-  or changing tests, setting up test infrastructure, or deciding what level to test at. Triggers
-  on: "test", "teste", "spec", "unit", "integration", "e2e", "Testcontainers", "mock", "factory",
-  "coverage", "vitest", "slow tests".
+description: vera-api test strategy: unit vs integration, the Testcontainers harness, factories and the coverage gate. Use when writing or changing a spec, choosing the test level, or when a suite is slow or flaky.
 ---
 
 # Testing — vera-api
 
-Runner: **Vitest**. Two levels, chosen by what the code touches — not by habit.
+Vitest at two levels: unit (`vitest.config.mts`, `*.spec.ts` beside the code) and integration (`vitest.integration.config.mts`, `test/integration/**/*.int-spec.ts`). Lint already stops a spec from writing to `process.env`, `globalThis` or a prototype (`local/no-shared-state-write`, use `vi.stubEnv`/`vi.stubGlobal`/`vi.spyOn`), `vi.mock` outside a spec file (`local/module-mock-in-spec`) and mutable static state in `src/` (`local/no-static-state`), since each leaks into the next file of the same worker. What it cannot judge:
 
-## Levels
-
-| Level       | Scope                                           | DB                                 | External world             |
-| ----------- | ----------------------------------------------- | ---------------------------------- | -------------------------- |
-| Unit        | services/applications with logic                | mocked repositories                | mocked ports               |
-| Integration | repositories, flows through modules, migrations | **real Postgres** (Testcontainers) | ports mocked or LocalStack |
-
-- **Logic gets unit tests; queries get integration tests.** Never mock Kysely internals — if a test
-  wants to mock the query builder, it should be an integration test (or the logic should move out
-  of the repository).
-- Mock at **port boundaries only** (repositories, CachePort, MailPort, QueuePublisherPort,
-  provider ports). Mocking a module's private service from another test is forbidden — test through
-  the public application.
-- E2E over HTTP: thin smoke layer (auth flow, one happy path per controller). Not the pyramid's
-  base.
-
-## Fast integration tests
-
-Suite architecture — this is why the suite stays fast as it grows:
-
-1. **One Postgres container per run** (Testcontainers), data dir on **tmpfs** — the DB lives in RAM.
-2. **Template database**: migrations run ONCE into `vera_template`; each Vitest worker gets
-   `CREATE DATABASE test_w<N> TEMPLATE vera_template` (~tens of ms) instead of re-migrating.
-3. **Transaction rollback per test**: `beforeEach` opens a transaction, `afterEach` rolls back —
-   no truncation, no cross-test residue, isolation for free.
-4. **Parallel workers**, one database each — no shared state, no flakiness by contention.
-
-Rules that keep it honest:
-
-- A test that needs COMMITTED data (testing `FOR UPDATE SKIP LOCKED`, concurrent workers) opts out
-  of rollback isolation explicitly and truncates in `afterEach` — documented in the test file.
-- No `sleep()` in tests. Awaiting a condition = polling helper with timeout, or the design is wrong.
-- Suite budget: unit suite < 30s, integration < 3min locally. When breached, fix the harness or
-  split — don't normalize slowness.
-
-## Test data
-
-- **Factories** per entity (`makeCompany()`, `makeUser(overrides)`) with sane defaults and uuid v7
-  ids — no fixture files, no shared seed data between tests.
-- Every integration test creates its own Company and runs inside its tenant context
-  (`ctx.run({ companyId }, ...)`) — matching production reality, and exercising TenantRepository
-  scoping constantly for free.
-
-## What NOT to test
-
-- Generated types, Kysely itself, Nest wiring, zod schemas doing what zod does.
-- Trivial pass-through applications (delegation with no branching) — the integration test of the
-  flow covers them.
-- **Coverage is a gate: 85% in lines, branches, functions and statements**, measured over unit +
-  integration merged (`npm run coverage:gate`; the CI runs it after the integration suite and
-  blocks below the threshold). The number is a floor, not a target — a meaningful state-machine
-  transition test still beats ten getter tests, and a file below 85% is a hint about what is
-  untested, not a reason to add a getter test. No new coverage exclusion without the reason in the
-  PR body; the only standing ones are `*.module.ts`, `main.ts`, `tracing.ts` and the generated
-  database types.
-
-## Gotchas
-
-- **A test with a time budget lives outside the common integration suite.** That suite shares a
-  loaded machine, so a wall-clock assertion goes red on load, not on the diff. Put it in a separate
-  performance suite, or behind an environment variable.
+- **Logic gets unit tests; queries get integration tests.** Never mock Kysely: a test that wants to is an integration test, or the logic belongs outside the repository. Mock at ports only (repositories, `QueuePublisherPort`, provider ports); test a module through its public application, not its private services.
+- **The integration harness** (`test/integration/global-setup.ts`) starts one Postgres on tmpfs and one Redis per run, migrates once into `vera_template`, and gives each worker a database cloned from it. Each spec creates its own company and runs in its tenant context, which also exercises tenant scoping. `inRollback` (`test/integration/support/test-database.ts`) isolates a test inside a transaction; a test that needs committed data or two connections (`SKIP LOCKED`, contention) takes its own database with `createIsolatedDatabase` (`test/integration/support/isolated-database.ts`).
+- **Await a condition, never a duration**: no `sleep`; fake only `Date` when time matters (`vi.useFakeTimers({ toFake: ['Date'] })`).
+- **A test with a time budget stays out of the common integration suite**: that suite shares a loaded machine, so a wall-clock assertion goes red on load, not on the diff.
+- **Assert concrete expected values**, never the formula recomputed in the test, which passes with the bug.
+- **Builders, not fixture files**: `make<Entity>(overrides)` in `test/support/` with typed defaults.
+- **Leave untested** generated types, what Kysely, Nest or zod already guarantee, and a pass-through application with no branch: the flow's integration spec covers it. E2E over HTTP stays a thin smoke layer, one happy path per controller.
+- **Coverage is a floor**: 85% of lines, branches, functions and statements over unit and integration merged (`npm run coverage:gate`, CI on PRs into `main`). A file below it is a hint about what is untested, not a reason for a getter test; a new exclusion in the vitest configs needs its reason in the PR.
+- **Changed a module, provider or constructor?** Run `test/integration/app-bootstrap.int-spec.ts`: a missing export or provider only fails when Nest boots, and it takes every spec that boots the app down with it.

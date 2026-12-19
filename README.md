@@ -68,7 +68,8 @@ skills/
 │   ├── no-polling/SKILL.md          # trabalho disparado por fato ou prazo, nunca por varredura
 │   ├── observability/SKILL.md       # pino, OTel, requestId
 │   ├── queues-and-scheduling/SKILL.md
-│   └── testing/SKILL.md
+│   ├── testing/SKILL.md
+│   └── verify/                      # prova antes do PR + scripts/verify.mjs (checagens mecânicas)
 ├── frontend/                        # repos React
 │   ├── data-fetching/SKILL.md
 │   ├── forms/SKILL.md
