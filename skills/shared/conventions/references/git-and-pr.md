@@ -1,0 +1,7 @@
+# Git and PRs
+
+- **Trunk-based**: short branches off `main` (`feat/...`, `fix/...`, `chore/...`, `refactor/...`), PR, squash-merge; an epic's cards branch off `milestone/<slug>` ([milestone](milestone.md)).
+- **Conventional commits**, checked by commitlint (`@commitlint/config-conventional`): `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `ci`, scope encouraged (`feat(identity): ...`), subject in pt-BR and lowercase (`subject-case` rejects a leading capital).
+- **Hooks are convenience; CI is the gate**: pre-commit runs lint-staged, commit-msg runs commitlint, pre-push runs typecheck and the unit tests. `ci.yml` runs only on PRs into `main` and on `main`; the automatic review (`claude-review.yml`) also reads PRs into `milestone/**`.
+- **A PR is one concern and its body says why**, what changed for the user, what ran and what did not, and `Skills consultadas: a, b, c` with each rule left on purpose and the reason. A doc or rule the change makes true rides in the same PR; a skill changes by PR to `revtriever-vera/.github`.
+- **`Fecha #123` closes nothing, and neither does `Closes #123` on a card**: GitHub recognises only the English `close`, `closes`, `fix`, `fixes`, `resolve`, `resolves`, and only when the PR merges into the default branch. Write `Fecha #123` anyway (a person reads it), and close by hand: closing the milestone when the epic reaches `main` is how the cards get closed, and skipping it leaves delivered work marked open on the board.
