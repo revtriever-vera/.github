@@ -74,7 +74,8 @@ skills/
 │   ├── forms/SKILL.md
 │   ├── frontend-architecture/SKILL.md
 │   ├── testing/SKILL.md
-│   └── ui-and-styling/SKILL.md      # design system e i18n (pt-BR e en)
+│   ├── ui-and-styling/SKILL.md      # design system e i18n (pt-BR e en)
+│   └── verify/                      # prova antes do PR + scripts/verify.mjs (checagens mecânicas)
 ├── interface/                       # só o front recebe: qualidade de interface (web)
 │   ├── better-accessibility/        # WCAG 2.2, teclado, leitor de tela
 │   ├── better-colors/               # paleta, contraste, tokens
