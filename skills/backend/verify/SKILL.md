@@ -5,7 +5,7 @@ description: Prove a vera-api change before opening or updating a PR: mechanical
 
 # Verify — vera-api
 
-Run this once the implementation settles. What runs depends on where the PR goes (working contract, Done): a card PR into `milestone/<slug>` runs no CI and no automatic review, so the proof below is all it gets; a PR into `main` also runs `ci.yml`, whose integration suite, coverage gate and drift guard run only there.
+Run this once the implementation settles. What runs depends on where the PR goes (working contract, Done): `ci.yml` filters PRs into `main`, so a card PR into `milestone/<slug>` gets no CI and the proof below is all the checking it gets (the automatic review reads it, but runs nothing); a PR into `main` also runs `ci.yml`, whose integration suite, coverage gate and drift guard run only there.
 
 1. **Mechanical checks**: `node .claude/skills/verify/scripts/verify.mjs`, with `--base origin/milestone/<slug>` for a card. It fails on a hand-edited `.claude/skills/`, an edited applied migration, and a new migration that changes tables or columns without the regenerated `src/core/database/generated/database.types.ts`; its `not checked here:` list names what the diff still owes.
 2. **Static checks**: `npm run lint`, `npm run format:check` and `npm run typecheck`, the same commands CI runs.
