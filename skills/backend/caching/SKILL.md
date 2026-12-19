@@ -1,60 +1,13 @@
 ---
 name: caching
-description: >
-  Caching rules for vera-api: CachePort, in-memory driver, key naming, TTLs, and what must
-  never be cached. Use this skill whenever adding caching, creating cache keys, or reaching for
-  Redis. Triggers on: "cache", "TTL", "memoize", "Redis", "Upstash", "invalidation", "CachePort".
+description: Caching in vera-api: whether to cache, keys, TTLs and what never goes in a cache. Use when adding a cache, a cache key or a memoized read, or when reaching for Redis to store state.
 ---
 
 # Caching — vera-api
 
-## The port
+vera-api has no cache layer today: the Redis Cluster in the stack serves BullMQ, and nothing in `src/core/` offers a cache. The first cache is therefore a design decision: a port in `src/core/` (architecture) with an in-memory driver, proposed in the PR. Whatever it looks like:
 
-All caching goes through `CachePort` (abstract class — see architecture skill). MVP driver:
-**in-memory LRU with TTL**, per instance. No Redis, no ElastiCache.
-
-```typescript
-abstract class CachePort {
-  abstract get<T>(key: string): Promise<T | null>;
-  abstract set<T>(key: string, value: T, ttlSeconds: number): Promise<void>;
-  abstract del(key: string): Promise<void>;
-}
-```
-
-## The one law
-
-**Cache is always disposable.** If flushing the cache breaks correctness — duplicated sends, wrong
-tenant data, lost idempotency — the data was in the wrong place. Correctness lives in Postgres:
-idempotency keys, locks (`SKIP LOCKED` / advisory), rate-limit windows, state machines. This is a
-design invariant, not a preference.
-
-## What belongs in cache
-
-- Provider API access tokens (their TTL is the cache TTL, minus a safety margin).
-- Read-mostly config resolved per company (company settings, feature toggles) — short TTL (60s),
-  because the in-memory driver has no cross-instance invalidation and 60s of staleness is
-  acceptable for config, never for money.
-- Expensive derived reads where staleness is explicitly OK (dashboard aggregates).
-
-## Keys
-
-`<area>:<companyId>:<rest>` — e.g. `settings:0198f3aa-...:active`, `provider-token:0198f3aa-...`.
-
-- Tenant-scoped entries ALWAYS carry companyId in the key — a cross-tenant cache hit is a data
-  leak, and the naming makes it structurally impossible.
-- Global entries use `global:` prefix.
-- Key builders are constants/functions next to the module that owns them — no ad-hoc string
-  concatenation at call sites.
-
-## Invalidation
-
-TTL-first. Explicit `del()` only when the same instance wrote the change. No pub/sub invalidation
-schemes on the in-memory driver — if a use case NEEDS cross-instance invalidation, that's the
-trigger to introduce the distributed driver, not to build workarounds.
-
-## When Redis arrives (deliberate upgrade, not a drift)
-
-Trigger: multiple instances + a real need (global rate limiting, cross-instance invalidation,
-hot config). Order of preference: **Upstash** (serverless, pay-per-request) or ElastiCache
-Serverless **Valkey**. It's a new driver behind the same port — feature code must not change. The
-one law above still applies: Redis is still not a database.
+- **A cache is disposable.** Flushing it must never break correctness (a duplicate send, another tenant's data, lost idempotency); idempotency keys, locks, rate-limit windows and state machines live in Postgres. Money is never served from a cache.
+- **What earns a cache**: provider access tokens (their TTL minus a margin), read-mostly per-company config with a short TTL (an in-memory driver has no cross-instance invalidation, and 60 s of stale config is acceptable where stale money is not), and expensive derived reads whose staleness is explicitly fine.
+- **Every tenant-scoped key carries the `companyId`** (`<area>:<companyId>:<rest>`, global entries prefixed `global:`), built by a function next to the owning module, because a cross-tenant hit is a data leak.
+- **Invalidate by TTL first**; an explicit delete only where the same instance wrote the change. Needing cross-instance invalidation is the trigger for a Redis driver behind the same port, not for a pub/sub workaround; Redis there is still not a database.
