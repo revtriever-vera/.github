@@ -1,0 +1,26 @@
+{
+  "org": "revtriever-vera",
+  "product": "Vera",
+  "repos": ["vera-api", "vera-fe", "vera", "vera-observability", "org-github"],
+  "repoAliases": { "org-github": ".github" },
+  "codeChecks": {
+    "vera-api": { "workflow": "CI", "job": "verify" },
+    "vera-fe": { "workflow": "CI", "job": "verify" }
+  },
+  "prodWorkflows": {
+    "vera-api": ["deploy prod"],
+    "vera-fe": ["deploy prod"]
+  },
+  "applyWorkflows": {
+    "vera-observability": { "workflow": "apply", "job": "prod", "steps": ["apply em prod", "drift em prod"] }
+  },
+  "metricsWaitRepos": ["vera-api"],
+  "productionWorkflows": ["seed-platform-admin.yml", "seed platform admin"],
+  "grafanaEnvFile": "~/.secrets/vera-grafana.env",
+  "review": {
+    "maxReads": 2,
+    "automatedRepos": ["vera-api", "vera-fe", "vera", "vera-observability", ".github"],
+    "approver": "mantenedor"
+  },
+  "hookKey": "vera-guard"
+}
