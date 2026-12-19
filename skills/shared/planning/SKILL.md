@@ -1,11 +1,11 @@
 ---
 name: planning
-description: Plan the execution before the first line of code, so an agent with no memory of the conversation can build each part. Use right after a GO, whenever a conversation reaches a conclusion that will be built ("fechado", "pode fazer", "vamos seguir"), before creating a milestone or its issues, and when resuming work whose plan is missing or no longer matches the code.
+description: Plan the work before the first line of code, in issues an agent with no memory of the conversation can build from. Use right after a GO ("fechado", "pode fazer", "vamos seguir"), before creating a milestone or its issues, and when resuming work whose plan is missing or stale.
 ---
 
 # Planning
 
-Built on the milestone section of `conventions` (the artifacts of an Epic), with ideas adapted from mattpocock/skills@4ae2317 `to-spec` and `to-tickets` and from addyosmani/agent-skills@301b02b `planning-and-task-breakdown` (both MIT; licences in `skills/` of this repository).
+Built on the milestone reference of `conventions` (the artifacts of an Epic), with ideas adapted from mattpocock/skills@4ae2317 `to-spec` and `to-tickets` and from addyosmani/agent-skills@301b02b `planning-and-task-breakdown` (both MIT; licences in `skills/` of this repository).
 
 The person decides what is worth building. The plan is their guarantee that someone thought through how: they cannot check the code, so they check the plan. The agents that build it start with no memory of the conversation, so what they need is in the issues or it does not exist.
 
@@ -28,7 +28,7 @@ A Small improvement that grows a second card or a second repo while you plan it 
 3. **Slice into cards.** Each card is a tracer bullet: a complete path through every layer it needs, checkable on its own, small enough for one fresh session. Give each card its blocking edges. The rules and the body of a card are in [references/card.md](references/card.md). Done when every decision of step 1 lands in a card or in "fora do escopo", no card is blocked by something outside the plan, and at least one card has no blocker.
 4. **Write the QA script now**, as the `type: qa` issue. Written before the code it describes what was promised; written after, what was built. Each case proves one acceptance criterion, and each card names the cases it makes pass. Done when every acceptance criterion a person can observe has a case.
 5. **Have the plan reviewed** by a fresh agent that saw none of the conversation, on the same class of model as the session, with the brief in [references/plan-review.md](references/plan-review.md). Fix what it shows. Record in the PRD what it found and what you did with each finding.
-6. **Publish** the issues in dependency order, so each blocking edge cites a real issue number. Milestone, slug and labels follow the milestone section of `conventions`.
+6. **Publish** the issues in dependency order, so each blocking edge cites a real issue number. Milestone, slug and labels follow the milestone reference of `conventions`.
 7. **Show the plan to the person**, in pt-BR: one line per card, in order, saying what they will be able to see or do after it, and what waits on whom. The GO already given covers the build. Ask again only when planning changed what was accepted: it grew, it got riskier, or it will do something different.
 
 Then build the frontier: any card whose blockers are done.

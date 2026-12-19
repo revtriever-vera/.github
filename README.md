@@ -44,7 +44,7 @@ A pasta `skills/` é a **fonte única** das skills do Claude Code. Cada reposit�
 skills/
 ├── sync-config.json                 # mapeamento repo → grupos
 ├── shared/                          # todos os repos recebem
-│   ├── conventions/SKILL.md         # idioma, vocabulário, tipagem, lint, git, i18n, repositório público
+│   ├── conventions/                 # SKILL.md curto; references/: idioma e glossário, dados e tipagem, git e PR, milestone, repositório público
 │   ├── pr-review/SKILL.md           # como revisar um PR
 │   ├── qa-run/SKILL.md              # como executar o roteiro de QA de uma milestone
 │   ├── planning/                    # plano antes do código: milestone, PRD, cards, roteiro de QA
