@@ -9,7 +9,7 @@ react-hook-form with `@hookform/resolvers/zod` and zod 3. The lint already makes
 
 - **A schema is a function of `t`** (`createInviteSchema(t)`) in `features/<area>/schemas/<name>.schema.ts`, memoized in the form with `useMemo`, because its messages are text the person reads; the type is `z.infer<ReturnType<typeof create…Schema>>`.
 - **The schema mirrors the API's limits and invents none**: the API is the authority, and the schema only shows the same rule before the round trip; limits are named constants at the top of the file (`MAX_EMAIL_LENGTH`).
-- **`mode: 'onTouched'`**: validate on blur and revalidate on change, so an untouched field never shows an error.
+- **`mode: 'onTouched'`**: validate on blur and revalidate on change, so an untouched field never shows an error; `onChange` only where the form must react to every keystroke (the target forms in `features/portfolio/targets/lib/`, whose shares must add up).
 - **Normalize in the schema, convert in a function**: trimming and empty-to-null happen in zod, and the form values become the API body in a small named function (`toFgcBody`), not inline in the submit.
 - **Submit through `form.handleSubmit(async (input) => { try { await mutation.mutateAsync(...) } catch … })`** on a `<form noValidate>`, so the browser's own bubbles do not preempt the translated messages.
 - **On failure, map the code to a translated message** with the feature's `lib/*-error-message.ts` (data-fetching), show it as a toast or an `Alert` above the form, and `form.setFocus` the field the person must fix. `ApiError.fieldIssues()` gives `{ path, message }` from `meta.errors` for `form.setError`, but the message shown is still a translated key, never the API's text.
